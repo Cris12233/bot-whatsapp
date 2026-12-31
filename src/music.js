@@ -142,6 +142,33 @@ async function archiveStream(title) {
   return Readable.fromWeb(audio.body);
 }
 
+async function soundcloudOrRest(song) {
+  try {
+    return await soundcloudStream(song.title);
+  } catch {
+    try {
+      return await audiusStream(song.title);
+    } catch {
+      return archiveStream(song.title);
+    }
+  }
+}
+
+// API publica que usan bots activos (Nayra-MD) como respaldo de
+// YouTube: devuelve el MP3 del video exacto.
+async function faaStream(videoId) {
+  const query = encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`);
+  const res = await fetch(`https://api-faa.my.id/faa/ytplay?query=${query}`);
+  if (!res.ok) throw new Error(`FAA respondio ${res.status}`);
+  const data = await res.json();
+  const url = data?.result?.mp3 || data?.result?.download_url || data?.result?.downloadUrl;
+  if (data?.status !== true || !url) throw new Error('FAA no devolvio audio.');
+  const audio = await fetch(url);
+  if (!audio.ok || !audio.body) throw new Error('FAA no dejo descargar.');
+  const { Readable } = await import('node:stream');
+  return Readable.fromWeb(audio.body);
+}
+
 export async function searchSongs(query) {
   const results = await yt.search(query, { limit: 5 });
   return results
@@ -199,15 +226,12 @@ export async function downloadMp3(song) {
     // antes de pasarlo a ffmpeg.
     stream = await peekStream(stream);
   } catch (err) {
-    console.error('[play] YouTube fallo, probando SoundCloud:', err?.message || err);
+    console.error('[play] YouTube fallo, probando API FAA:', err?.message || err);
     try {
-      stream = await soundcloudStream(song.title);
-    } catch {
-      try {
-        stream = await audiusStream(song.title);
-      } catch {
-        stream = await archiveStream(song.title);
-      }
+      stream = await faaStream(song.id);
+    } catch (faaErr) {
+      console.error('[play] FAA fallo, probando SoundCloud:', faaErr?.message || faaErr);
+      stream = await soundcloudOrRest(song);
     }
   }
 
