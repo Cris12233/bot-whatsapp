@@ -134,7 +134,10 @@ async function start() {
     auth: state,
     logger,
     printQRInTerminal: false,
-    browser: [config.botName, 'Chrome', '1.0.0'],
+    // Para que WhatsApp acepte el codigo de 8 digitos, el navegador debe
+    // presentarse como un sistema conocido; con nombre personalizado
+    // marca "no se pudo vincular el numero de telefono".
+    browser: ['Mac OS', 'Chrome', '14.4.1'],
   });
 
   pairingSock = sock;
