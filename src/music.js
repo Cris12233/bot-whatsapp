@@ -103,6 +103,44 @@ async function audiusStream(title) {
   return Readable.fromWeb(audio.body);
 }
 
+// Tercer respaldo: Internet Archive (archive.org), API publica.
+async function archiveStream(title) {
+  const query = title.replace(/\(video oficial\)|\[.*?\]/gi, '').trim();
+  const q = encodeURIComponent(`title:(${query}) AND mediatype:audio`);
+  const res = await fetch(
+    `https://archive.org/advancedsearch.php?q=${q}&fl[]=identifier&fl[]=title&rows=10&output=json`,
+  );
+  if (!res.ok) throw new Error('Archive no respondio.');
+  const { response } = await res.json();
+  const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const scored = (response?.docs || [])
+    .filter((d) => d.identifier && d.title)
+    .map((d) => {
+      const name = String(d.title).toLowerCase();
+      const hits = words.filter((w) => name.includes(w)).length;
+      return { d, score: words.length ? hits / words.length : 0 };
+    })
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  if (!best || best.score < 0.5) {
+    throw new Error('No la encontre en YouTube, SoundCloud, Audius ni Archive.');
+  }
+  const metaRes = await fetch(`https://archive.org/metadata/${best.d.identifier}`);
+  if (!metaRes.ok) throw new Error('Archive no dejo leer el archivo.');
+  const meta = await metaRes.json();
+  const file = (meta.files || []).find(
+    (f) => /\.mp3$/i.test(f.name) && (!f.length || Number(f.length) <= MAX_SECONDS),
+  );
+  if (!file) throw new Error('Archive no tiene MP3 de esa cancion.');
+  console.log('[play] Archive:', best.d.title);
+  const audio = await fetch(
+    `https://archive.org/download/${best.d.identifier}/${encodeURIComponent(file.name)}`,
+  );
+  if (!audio.ok || !audio.body) throw new Error('Archive no dejo descargar.');
+  const { Readable } = await import('node:stream');
+  return Readable.fromWeb(audio.body);
+}
+
 export async function searchSongs(query) {
   const results = await yt.search(query, { limit: 5 });
   return results
@@ -145,7 +183,11 @@ export async function downloadMp3(song) {
     try {
       stream = await soundcloudStream(song.title);
     } catch {
-      stream = await audiusStream(song.title);
+      try {
+        stream = await audiusStream(song.title);
+      } catch {
+        stream = await archiveStream(song.title);
+      }
     }
   }
 
