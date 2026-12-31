@@ -21,9 +21,14 @@ let botNumber = config.botNumber;
 let pairingSock = null;
 let pairingCode = '';
 let pairingError = '';
+let codeRequested = false;
 
-async function requestCode() {
+async function requestCode(force = false) {
   if (!pairingSock || !botNumber) return;
+  // Un codigo nuevo invalida el anterior: solo se pide uno por intento,
+  // y otro solo cuando el usuario lo pide desde la pagina.
+  if (codeRequested && !force) return;
+  codeRequested = true;
   try {
     const code = await pairingSock.requestPairingCode(botNumber);
     pairingCode = code?.match(/.{1,4}/g)?.join('-') || code;
@@ -46,7 +51,7 @@ function startPairingPage() {
         botNumber = (params.get('numero') || '').replace(/\D/g, '');
         pairingCode = '';
         pairingError = '';
-        if (botNumber) await requestCode();
+        if (botNumber) await requestCode(true);
         res.writeHead(302, { Location: '/' });
         res.end();
       });
@@ -166,7 +171,7 @@ async function start() {
       const loggedOut = code === DisconnectReason.loggedOut;
       console.log(`[bot] Conexion cerrada (codigo ${code}).`);
       if (loggedOut) {
-        console.log('[bot] Sesion cerrada desde el telefono. Borra la carpeta de sesion y vuelve a escanear el QR.');
+        console.log('[bot] Sesion cerrada. Borra la carpeta session en Archivos y vuelve a desplegar para vincular de nuevo.');
       } else {
         console.log('[bot] Reconectando en 5 segundos...');
         setTimeout(start, 5000);
