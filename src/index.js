@@ -11,6 +11,15 @@ import { commands } from './commands.js';
 
 const logger = pino({ level: 'silent' });
 
+// Baileys a veces lanza errores internos (ej. 400 en reintentos de
+// mensajes) que no deben tumbar el bot: se registran y se sigue.
+process.on('unhandledRejection', (err) => {
+  console.error('[aviso] error interno ignorado:', err?.message || err);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[aviso] excepcion ignorada:', err?.message || err);
+});
+
 // Numero del bot para la vinculacion con codigo de 8 digitos.
 // Sale de BOT_NUMBER o se pide en la consola al arrancar.
 let botNumber = config.botNumber;
