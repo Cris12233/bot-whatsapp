@@ -8,9 +8,20 @@ import readline from 'node:readline';
 import http from 'node:http';
 import { config } from './config.js';
 import { commands, handleReply, handleNatural, groupSettingsStore } from './commands.js';
-import { groupSettings, isGroup, LINK_RE } from './groups.js';
+import { groupSettings, isGroup, LINK_RE, cachedMetadata } from './groups.js';
 
 const logger = pino({ level: 'silent' });
+
+// Freno anti-saturacion: cada usuario puede mandar un comando cada
+// 3 segundos; el resto se ignora en silencio.
+const lastCommandAt = new Map();
+function tooFast(sender) {
+  const now = Date.now();
+  if (now - (lastCommandAt.get(sender) || 0) < 3000) return true;
+  lastCommandAt.set(sender, now);
+  if (lastCommandAt.size > 5000) lastCommandAt.clear();
+  return false;
+}
 
 // Baileys a veces lanza errores internos (ej. 400 en reintentos de
 // mensajes) que no deben tumbar el bot: se registran y se sigue.
@@ -226,7 +237,7 @@ async function start() {
         // Antilink: borra enlaces de quienes no son admins
         if (isGroup(jid) && groupSettings(groupSettingsStore, jid).antilink && LINK_RE.test(text)) {
           const senderLink = (msg.key.participant || '').split('@')[0].split(':')[0];
-          const meta = await sock.groupMetadata(jid).catch(() => null);
+          const meta = await cachedMetadata(sock, jid).catch(() => null);
           const admins = (meta?.participants || []).filter((p) => p.admin).flatMap((p) => [p.id, p.lid, p.phoneNumber].filter(Boolean).map((x) => x.split('@')[0].split(':')[0]));
           if (!admins.includes(senderLink)) {
             await sock.sendMessage(jid, { delete: msg.key }).catch(() => {});
@@ -254,6 +265,7 @@ async function start() {
         if (!handler) continue;
 
         const sender = (msg.key.participant || jid).split('@')[0].split(':')[0];
+        if (tooFast(sender)) continue;
         const isOwner = config.ownerNumber !== '' && sender === config.ownerNumber;
 
         console.log(`[cmd] ${config.prefix}${cmd} de ${sender} en ${jid}`);

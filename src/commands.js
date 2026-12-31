@@ -7,6 +7,7 @@ import {
 import { weather, tts, qrImage, askAI, cityTime } from './utils.js';
 
 const settings = loadSettings();
+let aiBusy = 0;
 export { settings as groupSettingsStore };
 import { config } from './config.js';
 import { searchSongs, downloadMp3, cleanName } from './music.js';
@@ -273,12 +274,18 @@ export const commands = {
       await sock.sendMessage(jid, { text: `Uso: ${config.prefix}ia tu pregunta` }, { quoted: msg });
       return;
     }
+    if (aiBusy >= 3) {
+      await sock.sendMessage(jid, { text: '🤖 Estoy atendiendo otras preguntas, dame unos segundos.' }, { quoted: msg });
+      return;
+    }
+    aiBusy++;
     try {
-      await sock.sendMessage(jid, { text: '🤖 Pensando...' }, { quoted: msg });
       const answer = await askAI(question);
       await sock.sendMessage(jid, { text: answer }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: err?.message || 'La IA no respondio.' }, { quoted: msg });
+    } finally {
+      aiBusy--;
     }
   },
 

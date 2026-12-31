@@ -27,8 +27,19 @@ export const isGroup = (jid) => jid.endsWith('@g.us');
 
 const numOf = (id) => (id || '').split('@')[0].split(':')[0];
 
-export async function groupInfo(sock, jid) {
+// Cache de metadatos: pedirlos a WhatsApp en cada mensaje satura el bot
+// cuando hay muchos grupos activos. Se refresca cada 5 minutos.
+const metaCache = new Map();
+export async function cachedMetadata(sock, jid) {
+  const hit = metaCache.get(jid);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.meta;
   const meta = await sock.groupMetadata(jid);
+  metaCache.set(jid, { meta, at: Date.now() });
+  return meta;
+}
+
+export async function groupInfo(sock, jid) {
+  const meta = await cachedMetadata(sock, jid);
   // WhatsApp ahora identifica a muchos con LID en vez del numero:
   // hay que comparar contra id y lid de cada participante.
   const admins = meta.participants
