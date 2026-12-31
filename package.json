@@ -2,8 +2,8 @@
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.0",
     "pino": "^9.0.0",
-    "youtubei.js": "^13.0.0",
-    "ffmpeg-static": "^5.2.0"
+    "ffmpeg-static": "^5.2.0",
+    "@distube/ytdl-core": "^5.0.0"
   },
   "description": "Bot de WhatsApp de entretenimiento con musica en MP3 (fase 2: .play)",
   "engines": {

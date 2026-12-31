@@ -1,28 +1,15 @@
-import { Innertube } from 'youtubei.js';
+import { Ytdl, Quality } from '@distube/ytdl-core';
 import ffmpegPath from 'ffmpeg-static';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const CACHE_DIR = process.env.CACHE_DIR || 'cache';
 const MAX_SECONDS = Number(process.env.MAX_SONG_SECONDS || 600);
 const CACHE_MAX_MB = Number(process.env.CACHE_MAX_MB || 800);
 
-let ytWeb = null;
-let ytAndroid = null;
-// La busqueda va con el cliente web (el de Android da 404 al buscar)
-// y la descarga con el cliente Android (el web marca los videos
-// como "unplayable").
-async function getSearchYT() {
-  if (!ytWeb) ytWeb = await Innertube.create();
-  return ytWeb;
-}
-async function getDownloadYT() {
-  if (!ytAndroid) ytAndroid = await Innertube.create({ client_type: 'ANDROID' });
-  return ytAndroid;
-}
+const yt = new Ytdl();
 
 function cleanName(name) {
   return name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80).trim() || 'cancion';
@@ -50,15 +37,13 @@ function pruneCache() {
 // [{ id, title, duration, thumbnail }] para probar el siguiente si
 // uno no se puede descargar.
 export async function searchSongs(query) {
-  const client = await getSearchYT();
-  const results = await client.search(query, { type: 'video' });
-  return (results.videos || [])
-    .filter((v) => v.id && v.duration?.seconds)
-    .slice(0, 5)
+  const results = await yt.search(query, { limit: 5 });
+  return results
+    .filter((v) => v.id && v.lengthSeconds && !v.isLive)
     .map((video) => ({
       id: video.id,
-      title: video.title?.text || query,
-      duration: video.duration.seconds,
+      title: video.title || query,
+      duration: video.lengthSeconds,
       thumbnail: video.thumbnails?.[0]?.url || null,
     }));
 }
@@ -78,11 +63,10 @@ export async function downloadMp3(song) {
     throw new Error(`La cancion dura ${Math.round(song.duration / 60)} min y el limite es ${Math.round(MAX_SECONDS / 60)} min.`);
   }
 
-  const client = await getDownloadYT();
-  const stream = await client.download(song.id, {
-    type: 'audio',
-    quality: 'best',
-    format: 'mp4',
+  const info = await yt.getInfo(`https://www.youtube.com/watch?v=${song.id}`);
+  const stream = yt.download(info, {
+    quality: Quality.HighestAudio,
+    filter: { hasAudio: true, hasVideo: false },
   });
 
   const tmpFile = path.join(CACHE_DIR, `${song.id}.tmp.mp3`);
@@ -100,7 +84,7 @@ export async function downloadMp3(song) {
     ffmpeg.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg salio con codigo ${code}: ${stderr.slice(-300)}`))));
   });
 
-  await pipeline(Readable.fromWeb(stream), ffmpeg.stdin);
+  await pipeline(stream, ffmpeg.stdin);
   await done;
   fs.renameSync(tmpFile, outFile);
   pruneCache();
