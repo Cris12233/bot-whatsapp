@@ -75,6 +75,34 @@ async function soundcloudStream(title) {
   return scdl.download(best.t.permalink_url);
 }
 
+// Segundo respaldo: Audius, API publica sin llave.
+async function audiusStream(title) {
+  const query = title.replace(/\(video oficial\)|\[.*?\]/gi, '').trim();
+  const res = await fetch(
+    `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=nova-bot`,
+  );
+  if (!res.ok) throw new Error('Audius no respondio.');
+  const { data } = await res.json();
+  const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const scored = (data || [])
+    .filter((t) => t.id && t.duration && t.duration <= MAX_SECONDS && t.is_streamable !== false)
+    .map((t) => {
+      const name = `${t.title} ${t.user?.name || ''}`.toLowerCase();
+      const hits = words.filter((w) => name.includes(w)).length;
+      return { t, score: words.length ? hits / words.length : 0 };
+    })
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  if (!best || best.score < 0.5) throw new Error('Tampoco la encontre en Audius ni en SoundCloud.');
+  console.log('[play] Audius:', best.t.title);
+  const audio = await fetch(
+    `https://discoveryprovider.audius.co/v1/tracks/${best.t.id}/stream?app_name=nova-bot`,
+  );
+  if (!audio.ok || !audio.body) throw new Error('Audius no dejo descargar.');
+  const { Readable } = await import('node:stream');
+  return Readable.fromWeb(audio.body);
+}
+
 export async function searchSongs(query) {
   const results = await yt.search(query, { limit: 5 });
   return results
@@ -114,7 +142,11 @@ export async function downloadMp3(song) {
     stream = await peekStream(stream);
   } catch (err) {
     console.error('[play] YouTube fallo, probando SoundCloud:', err?.message || err);
-    stream = await soundcloudStream(song.title);
+    try {
+      stream = await soundcloudStream(song.title);
+    } catch {
+      stream = await audiusStream(song.title);
+    }
   }
 
   const tmpFile = path.join(CACHE_DIR, `${song.id}.tmp.mp3`);
