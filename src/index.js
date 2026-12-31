@@ -36,6 +36,27 @@ async function start() {
 
   sock.ev.on('creds.update', saveCreds);
 
+  // Vinculacion con codigo de 8 digitos (sin QR): si BOT_NUMBER esta
+  // definido y la sesion aun no esta registrada, se pide el codigo y se
+  // imprime en la consola para meterlo en el telefono del bot:
+  // WhatsApp > Dispositivos vinculados > Vincular un dispositivo >
+  // Vincular con numero de telefono.
+  if (config.botNumber && !state.creds.registered) {
+    setTimeout(async () => {
+      try {
+        const code = await sock.requestPairingCode(config.botNumber);
+        const formatted = code?.match(/.{1,4}/g)?.join('-') || code;
+        console.log('\n========================================');
+        console.log(`  CODIGO DE VINCULACION: ${formatted}`);
+        console.log('========================================');
+        console.log('En el telefono del bot: WhatsApp > Dispositivos vinculados');
+        console.log('> Vincular un dispositivo > Vincular con numero de telefono\n');
+      } catch (err) {
+        console.error('[bot] No se pudo pedir el codigo de vinculacion:', err?.message || err);
+      }
+    }, 3000);
+  }
+
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update;
 

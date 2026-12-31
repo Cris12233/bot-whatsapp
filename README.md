@@ -17,10 +17,20 @@ npm install
 npm start
 ```
 
-Al arrancar aparece un QR en la terminal. Escanealo con el telefono
-del numero del bot: WhatsApp > Ajustes > Dispositivos vinculados >
-Vincular un dispositivo. La sesion queda guardada en la carpeta
-`session/` y no hay que escanear de nuevo mientras no la borres.
+Hay dos formas de vincular el numero del bot:
+
+- **Codigo de 8 digitos (recomendado si no puedes leer el QR):** define
+  la variable de entorno `BOT_NUMBER` con el numero del bot (codigo de
+  pais + numero, solo digitos, ej. `5215512345678`). Al arrancar, la
+  consola imprime el codigo. En el telefono del bot: WhatsApp >
+  Dispositivos vinculados > Vincular un dispositivo > Vincular con
+  numero de telefono, y metes el codigo.
+- **QR:** sin `BOT_NUMBER`, al arrancar aparece un QR en la terminal.
+  Escanealo con el telefono del numero del bot: WhatsApp > Ajustes >
+  Dispositivos vinculados > Vincular un dispositivo.
+
+La sesion queda guardada en la carpeta `session/` y no hay que vincular
+de nuevo mientras no la borres.
 
 ## Subir a Botkeep
 
@@ -40,6 +50,8 @@ Cuando llegue el worker de audio se ajusta el reparto.
 - `BOT_NAME` — nombre mostrado en el menu.
 - `BOT_PREFIX` — prefijo de comandos (por defecto `.`).
 - `OWNER_NUMBER` — numero del dueno con codigo de pais, solo digitos.
+- `BOT_NUMBER` — numero del bot con codigo de pais, solo digitos.
+  Activa la vinculacion con codigo de 8 digitos en vez de QR.
 - `SESSION_DIR` — carpeta de la sesion (por defecto `session`).
 
 ## Estructura
