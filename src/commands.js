@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { config } from './config.js';
-import { searchSong, downloadMp3, cleanName } from './music.js';
+import { searchSongs, downloadMp3, cleanName } from './music.js';
 
 // Cola simple: una descarga a la vez para no saturar el servidor.
 let queue = Promise.resolve();
@@ -68,19 +68,32 @@ export const commands = {
     const { run, position } = enqueue(async () => {
       try {
         await sock.sendMessage(jid, { text: `Buscando: ${query}` }, { quoted: msg });
-        const song = await searchSong(query);
-        if (!song) {
+        const candidates = await searchSongs(query);
+        if (!candidates.length) {
           await sock.sendMessage(jid, { text: 'No encontre esa cancion.' }, { quoted: msg });
           return;
         }
+        let song = null;
+        let file = null;
+        let lastError = null;
+        for (const candidate of candidates) {
+          try {
+            file = await downloadMp3(candidate);
+            song = candidate;
+            break;
+          } catch (err) {
+            lastError = err;
+            console.error(`[play] fallo ${candidate.id}:`, err?.message || err);
+          }
+        }
+        if (!song) throw lastError || new Error('Ningun resultado se pudo descargar.');
         const mins = Math.floor(song.duration / 60);
         const secs = String(song.duration % 60).padStart(2, '0');
         await sock.sendMessage(
           jid,
-          { text: `Descargando: *${song.title}* (${mins}:${secs})` },
+          { text: `Enviando: *${song.title}* (${mins}:${secs})` },
           { quoted: msg },
         );
-        const file = await downloadMp3(song);
         await sock.sendMessage(
           jid,
           {

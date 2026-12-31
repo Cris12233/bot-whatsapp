@@ -12,7 +12,9 @@ const CACHE_MAX_MB = Number(process.env.CACHE_MAX_MB || 800);
 
 let yt = null;
 async function getYT() {
-  if (!yt) yt = await Innertube.create();
+  // Cliente ANDROID: el cliente web marca muchos videos como
+  // "unplayable" al descargar; el de Android los deja bajar.
+  if (!yt) yt = await Innertube.create({ client_type: 'ANDROID' });
   return yt;
 }
 
@@ -38,18 +40,25 @@ function pruneCache() {
   }
 }
 
-// Busca la cancion y devuelve { id, title, duration, thumbnail }
-export async function searchSong(query) {
+// Busca la cancion y devuelve hasta 5 candidatos
+// [{ id, title, duration, thumbnail }] para probar el siguiente si
+// uno no se puede descargar.
+export async function searchSongs(query) {
   const client = await getYT();
   const results = await client.search(query, { type: 'video' });
-  const video = results.videos?.find((v) => v.id && v.duration?.seconds);
-  if (!video) return null;
-  return {
-    id: video.id,
-    title: video.title?.text || query,
-    duration: video.duration.seconds,
-    thumbnail: video.thumbnails?.[0]?.url || null,
-  };
+  return (results.videos || [])
+    .filter((v) => v.id && v.duration?.seconds)
+    .slice(0, 5)
+    .map((video) => ({
+      id: video.id,
+      title: video.title?.text || query,
+      duration: video.duration.seconds,
+      thumbnail: video.thumbnails?.[0]?.url || null,
+    }));
+}
+
+export async function searchSong(query) {
+  return (await searchSongs(query))[0] || null;
 }
 
 // Descarga el audio, lo convierte a MP3 y devuelve la ruta del archivo.
