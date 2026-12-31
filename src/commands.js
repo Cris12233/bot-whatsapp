@@ -76,7 +76,7 @@ export const commands = {
         let song = null;
         let file = null;
         let lastError = null;
-        for (const candidate of candidates) {
+        for (const candidate of candidates.slice(0, 1)) {
           try {
             file = await downloadMp3(candidate);
             song = candidate;
