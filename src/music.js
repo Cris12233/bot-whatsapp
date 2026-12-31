@@ -1,4 +1,5 @@
 import { Ytdl, Quality } from '@distube/ytdl-core';
+import scdl from 'soundcloud-downloader';
 import ffmpegPath from 'ffmpeg-static';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -36,6 +37,34 @@ function pruneCache() {
 // Busca la cancion y devuelve hasta 5 candidatos
 // [{ id, title, duration, thumbnail }] para probar el siguiente si
 // uno no se puede descargar.
+// Devuelve el stream ya con su primer pedazo confirmado, para que
+// un error de descarga se detecte aqui y no a mitad de ffmpeg.
+async function peekStream(stream) {
+  const { PassThrough } = await import('node:stream');
+  const out = new PassThrough();
+  const first = await new Promise((resolve, reject) => {
+    stream.once('data', resolve);
+    stream.once('error', reject);
+    stream.once('end', () => reject(new Error('La descarga vino vacia.')));
+  });
+  out.write(first);
+  stream.pipe(out);
+  return out;
+}
+
+// Respaldo: busca la cancion en SoundCloud y devuelve su audio.
+// YouTube a veces bloquea las IP de los hostings de bots.
+async function soundcloudStream(title) {
+  const query = title.replace(/\(video oficial\)|\[.*?\]/gi, '').trim();
+  const results = await scdl.search({ query, limit: 5 });
+  const track = results.collection?.find(
+    (t) => t.permalink_url && t.duration && t.duration / 1000 <= MAX_SECONDS,
+  );
+  if (!track) throw new Error('Tampoco la encontre en SoundCloud.');
+  console.log('[play] SoundCloud:', track.title);
+  return scdl.download(track.permalink_url);
+}
+
 export async function searchSongs(query) {
   const results = await yt.search(query, { limit: 5 });
   return results
@@ -63,11 +92,20 @@ export async function downloadMp3(song) {
     throw new Error(`La cancion dura ${Math.round(song.duration / 60)} min y el limite es ${Math.round(MAX_SECONDS / 60)} min.`);
   }
 
-  const info = await yt.getInfo(`https://www.youtube.com/watch?v=${song.id}`);
-  const stream = yt.download(info, {
-    quality: Quality.HighestAudio,
-    filter: { hasAudio: true, hasVideo: false },
-  });
+  let stream;
+  try {
+    const info = await yt.getInfo(`https://www.youtube.com/watch?v=${song.id}`);
+    stream = yt.download(info, {
+      quality: Quality.HighestAudio,
+      filter: { hasAudio: true, hasVideo: false },
+    });
+    // Espera el primer pedazo para detectar bloqueos de YouTube
+    // antes de pasarlo a ffmpeg.
+    stream = await peekStream(stream);
+  } catch (err) {
+    console.error('[play] YouTube fallo, probando SoundCloud:', err?.message || err);
+    stream = await soundcloudStream(song.title);
+  }
 
   const tmpFile = path.join(CACHE_DIR, `${song.id}.tmp.mp3`);
   const ffmpeg = spawn(ffmpegPath, [
