@@ -4,6 +4,7 @@ import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from '
 import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
+import { weather, tts, qrImage } from './utils.js';
 
 const settings = loadSettings();
 export { settings as groupSettingsStore };
@@ -99,6 +100,12 @@ function menuText() {
     `│ ${p}abrir / ${p}cerrar - Grupo`,
     `│ ${p}antilink on/off`,
     `│ ${p}welcome on/off - Bienvenidas`,
+    '╰────────────────',
+    '',
+    '╭─「 🛠️ *UTILIDADES* 」',
+    `│ ${p}clima <ciudad>`,
+    `│ ${p}tts <texto> - Nota de voz`,
+    `│ ${p}qr <texto o link>`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -220,6 +227,43 @@ export const commands = {
 
   antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
+
+  clima: async ({ sock, msg, jid, args }) => {
+    const city = args.join(' ').trim() || 'Ciudad de Mexico';
+    try {
+      await sock.sendMessage(jid, { text: await weather(city) }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude ver el clima.' }, { quoted: msg });
+    }
+  },
+
+  tts: async ({ sock, msg, jid, args }) => {
+    const text = args.join(' ').trim();
+    if (!text) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}tts texto a decir` }, { quoted: msg });
+      return;
+    }
+    try {
+      const audio = await tts(text);
+      await sock.sendMessage(jid, { audio, mimetype: 'audio/mpeg', ptt: true }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude generar la voz.' }, { quoted: msg });
+    }
+  },
+
+  qr: async ({ sock, msg, jid, args }) => {
+    const text = args.join(' ').trim();
+    if (!text) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}qr texto o enlace` }, { quoted: msg });
+      return;
+    }
+    try {
+      const image = await qrImage(text);
+      await sock.sendMessage(jid, { image, caption: text }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude generar el QR.' }, { quoted: msg });
+    }
+  },
 
 };
 
