@@ -55,15 +55,24 @@ async function peekStream(stream) {
 
 // Respaldo: busca la cancion en SoundCloud y devuelve su audio.
 // YouTube a veces bloquea las IP de los hostings de bots.
+// Elige el resultado cuyo titulo mas se parece al buscado, para no
+// mandar otra cancion parecida.
 async function soundcloudStream(title) {
   const query = title.replace(/\(video oficial\)|\[.*?\]/gi, '').trim();
-  const results = await scdl.search({ query, limit: 5 });
-  const track = results.collection?.find(
-    (t) => t.permalink_url && t.duration && t.duration / 1000 <= MAX_SECONDS,
-  );
-  if (!track) throw new Error('Tampoco la encontre en SoundCloud.');
-  console.log('[play] SoundCloud:', track.title);
-  return scdl.download(track.permalink_url);
+  const results = await scdl.search({ query, limit: 10 });
+  const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const scored = (results.collection || [])
+    .filter((t) => t.permalink_url && t.duration && t.duration / 1000 <= MAX_SECONDS)
+    .map((t) => {
+      const name = `${t.title} ${t.user?.username || ''}`.toLowerCase();
+      const hits = words.filter((w) => name.includes(w)).length;
+      return { t, score: words.length ? hits / words.length : 0 };
+    })
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  if (!best || best.score < 0.5) throw new Error('Tampoco la encontre en SoundCloud.');
+  console.log('[play] SoundCloud:', best.t.title);
+  return scdl.download(best.t.permalink_url);
 }
 
 export async function searchSongs(query) {
