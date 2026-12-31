@@ -32,6 +32,18 @@ export async function downloadVideo(song) {
     if (!got) throw new Error('No se pudo bajar el video.');
     fs.renameSync(path.join(tmpDir, got), outFile);
     return outFile;
+  } catch (err) {
+    console.error('[video] tubepull fallo, probando API FAA:', err?.message || err);
+    const query = encodeURIComponent(`https://www.youtube.com/watch?v=${song.id}`);
+    const res = await fetch(`https://api-faa.my.id/faa/ytmp4?url=${query}`);
+    if (!res.ok) throw new Error('La API de video no respondio.');
+    const data = await res.json();
+    const link = data?.result?.download_url;
+    if (data?.status !== true || typeof link !== 'string') {
+      throw new Error('No pude descargar el video.');
+    }
+    fs.writeFileSync(outFile, await fetchBuffer(link));
+    return outFile;
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
