@@ -46,7 +46,7 @@ export async function handleReply({ sock, msg, jid, sender, text }) {
         }, { quoted: msg });
       } else {
         const file = await downloadVideo(song);
-        await sock.sendMessage(jid, { video: fs.readFileSync(file), caption: song.title }, { quoted: msg });
+        await sock.sendMessage(jid, { video: fs.readFileSync(file), caption: song.title, seconds: song.duration || undefined }, { quoted: msg });
       }
     } catch (err) {
       await sock.sendMessage(jid, { text: `No pude descargarlo. ${err?.message || ''}`.trim() }, { quoted: msg });
@@ -169,7 +169,7 @@ export const commands = {
         const file = await downloadVideo(song);
         await sock.sendMessage(
           jid,
-          { video: fs.readFileSync(file), caption: song.title },
+          { video: fs.readFileSync(file), caption: song.title, seconds: song.duration || undefined },
           { quoted: msg },
         );
       } catch (err) {
