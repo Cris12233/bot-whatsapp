@@ -78,11 +78,26 @@ export async function qrImage(text) {
 export async function askAI(question) {
   const now = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
   const prompt =
-    `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Pregunta: ` +
+    `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Si preguntan la hora de otro estado o ciudad, calculala desde esa hora con su diferencia de zona horaria. Pregunta: ` +
     question.slice(0, 500);
   const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-fast`);
   if (!res.ok) throw new Error('La IA no respondio, intenta de nuevo.');
   const text = (await res.text()).trim();
   if (!text) throw new Error('La IA no respondio, intenta de nuevo.');
   return text.slice(0, 3500);
+}
+
+// Hora actual de una ciudad (zona horaria de Open-Meteo)
+export async function cityTime(city) {
+  const geoRes = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=es`,
+  );
+  const geo = await geoRes.json();
+  const place = geo?.results?.[0];
+  if (!place) throw new Error(`No encontre la ciudad "${city}".`);
+  const now = new Date().toLocaleString('es-MX', {
+    timeZone: place.timezone, weekday: 'long', day: 'numeric', month: 'long',
+    hour: 'numeric', minute: '2-digit',
+  });
+  return `🕐 En ${place.name}${place.admin1 ? `, ${place.admin1}` : ''} es ${now}.`;
 }

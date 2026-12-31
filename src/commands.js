@@ -4,7 +4,7 @@ import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from '
 import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
-import { weather, tts, qrImage, askAI } from './utils.js';
+import { weather, tts, qrImage, askAI, cityTime } from './utils.js';
 
 const settings = loadSettings();
 export { settings as groupSettingsStore };
@@ -107,6 +107,7 @@ function menuText() {
     `│ ${p}tts <texto> - Nota de voz`,
     `│ ${p}qr <texto o link>`,
     `│ ${p}ia <pregunta> - Chat con IA`,
+    `│ ${p}hora <ciudad>`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -278,6 +279,15 @@ export const commands = {
       await sock.sendMessage(jid, { text: answer }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: err?.message || 'La IA no respondio.' }, { quoted: msg });
+    }
+  },
+
+  hora: async ({ sock, msg, jid, args }) => {
+    const city = args.join(' ').trim() || 'Ciudad de Mexico';
+    try {
+      await sock.sendMessage(jid, { text: await cityTime(city) }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude ver la hora.' }, { quoted: msg });
     }
   },
 
