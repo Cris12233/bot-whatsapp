@@ -113,6 +113,7 @@ function menuText() {
     '',
     '╭─「 ⚙️ *GENERAL* 」',
     `│ ${p}ping - Estado del bot`,
+    `│ ${p}jadibot - Ser sub-bot (en privado)`,
     `│ ${p}menu - Este menu`,
     '╰────────────────',
     '',

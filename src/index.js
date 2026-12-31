@@ -235,10 +235,16 @@ async function start() {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const msg of messages) {
+      await handleMessage(sock, msg);
+    }
+  });
+}
+
+async function handleMessage(sock, msg) {
       try {
-        if (!msg.message || msg.key.fromMe) continue;
+        if (!msg.message || msg.key.fromMe) return;
         const jid = msg.key.remoteJid;
-        if (!jid || jid === 'status@broadcast') continue;
+        if (!jid || jid === 'status@broadcast') return;
 
         const text = textOf(msg).trim();
         // Antilink: borra enlaces de quienes no son admins
@@ -252,7 +258,7 @@ async function start() {
               text: `🚫 @${senderLink} los enlaces no estan permitidos en este grupo.`,
               mentions: [msg.key.participant],
             }).catch(() => {});
-            continue;
+            return;
           }
         }
         const sender0 = (msg.key.participant || jid).split('@')[0].split(':')[0];
@@ -263,16 +269,30 @@ async function start() {
             const isOwner0 = config.ownerNumber !== '' && sender0 === config.ownerNumber;
             await handleNatural({ sock, msg, jid, sender: sender0, text, isOwner: isOwner0 });
           }
-          continue;
+          return;
         }
 
         const [rawCmd, ...args] = text.slice(config.prefix.length).trim().split(/\s+/);
         const cmd = (rawCmd || '').toLowerCase();
+        if (cmd === 'jadibot' || cmd === 'bots') {
+          const senderJ = (msg.key.participant || jid).split('@')[0].split(':')[0];
+          if (cmd === 'bots') {
+            const list = [...subBots.keys()];
+            await sock.sendMessage(jid, {
+              text: list.length ? `🤖 Sub-bots activos: ${list.length}` : 'No hay sub-bots activos. Escribe .jadibot para crear el tuyo.',
+            }, { quoted: msg });
+          } else if (jid.endsWith('@g.us')) {
+            await sock.sendMessage(jid, { text: 'El .jadibot se pide en privado, escribeme directo.' }, { quoted: msg });
+          } else {
+            await startSubBot(sock, jid, msg, senderJ);
+          }
+          return;
+        }
         const handler = commands[cmd];
-        if (!handler) continue;
+        if (!handler) return;
 
         const sender = (msg.key.participant || jid).split('@')[0].split(':')[0];
-        if (tooFast(sender)) continue;
+        if (tooFast(sender)) return;
         const isOwner = config.ownerNumber !== '' && sender === config.ownerNumber;
 
         console.log(`[cmd] ${config.prefix}${cmd} de ${sender} en ${jid}`);
@@ -280,8 +300,61 @@ async function start() {
       } catch (err) {
         console.error('[error] procesando mensaje:', err?.message || err);
       }
+}
+
+// Sub-bots: otros numeros vinculados con codigo de 8 digitos, cada uno
+// con su sesion en subbots/<numero>, corriendo en el mismo servidor.
+const subBots = new Map();
+const MAX_SUBBOTS = 5;
+
+async function startSubBot(mainSock, jid, msg, number) {
+  if (subBots.has(number)) {
+    await mainSock.sendMessage(jid, { text: 'Tu numero ya es sub-bot activo.' }, { quoted: msg });
+    return;
+  }
+  if (subBots.size >= MAX_SUBBOTS) {
+    await mainSock.sendMessage(jid, { text: 'Ya no caben mas sub-bots por ahora.' }, { quoted: msg });
+    return;
+  }
+  const { state, saveCreds } = await useMultiFileAuthState(`subbots/${number}`);
+  const { version } = await fetchLatestBaileysVersion();
+  const sub = makeWASocket({
+    version, auth: state, logger, printQRInTerminal: false,
+    browser: ['Mac OS', 'Chrome', '14.4.1'],
+    cachedGroupMetadata: async (g) => socketGroupCache.get(g),
+  });
+  subBots.set(number, sub);
+  sub.ev.on('creds.update', saveCreds);
+  sub.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
+    for (const m of messages) await handleMessage(sub, m);
+  });
+  sub.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+    if (connection === 'open') {
+      console.log(`[subbot] ${number} conectado`);
+      await mainSock.sendMessage(jid, { text: '✅ Tu numero ya es sub-bot. Metelo a tus grupos y responde igual que yo.' }).catch(() => {});
+    }
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode;
+      subBots.delete(number);
+      if (code !== DisconnectReason.loggedOut && state.creds.registered) {
+        setTimeout(() => startSubBot(mainSock, jid, msg, number).catch(() => {}), 5000);
+      }
     }
   });
+  if (!state.creds.registered) {
+    await new Promise((r) => setTimeout(r, 3000));
+    try {
+      const code = await sub.requestPairingCode(number);
+      const pretty = code?.match(/.{1,4}/g)?.join('-') || code;
+      await mainSock.sendMessage(jid, {
+        text: `🔑 Tu codigo de vinculacion es: *${pretty}*\n\nEn tu WhatsApp: Dispositivos vinculados > Vincular un dispositivo > Vincular con numero de telefono, y mete el codigo.`,
+      }, { quoted: msg });
+    } catch (err) {
+      subBots.delete(number);
+      await mainSock.sendMessage(jid, { text: `No pude generar tu codigo. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  }
 }
 
 start().catch((err) => {
