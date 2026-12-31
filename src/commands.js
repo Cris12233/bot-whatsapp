@@ -1,4 +1,17 @@
+import fs from 'node:fs';
 import { config } from './config.js';
+import { searchSong, downloadMp3, cleanName } from './music.js';
+
+// Cola simple: una descarga a la vez para no saturar el servidor.
+let queue = Promise.resolve();
+let queueCount = 0;
+function enqueue(task) {
+  queueCount += 1;
+  const position = queueCount;
+  const run = queue.then(task, task).finally(() => { queueCount -= 1; });
+  queue = run.catch(() => {});
+  return { run, position };
+}
 
 const startedAt = Date.now();
 
@@ -20,9 +33,9 @@ function menuText() {
     '*Comandos disponibles*',
     `${p}ping - Estado del bot`,
     `${p}menu - Este menu`,
+    `${p}play <cancion> - Musica en MP3`,
     '',
     '*Muy pronto*',
-    `${p}play <cancion> - Musica en MP3`,
     `${p}letra <cancion> - Letra de la cancion`,
   ].join('\n');
 }
@@ -45,4 +58,51 @@ export const commands = {
   },
   ayuda: async (ctx) => commands.menu(ctx),
   help: async (ctx) => commands.menu(ctx),
+
+  play: async ({ sock, msg, jid, args }) => {
+    const query = args.join(' ').trim();
+    if (!query) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}play nombre de la cancion` }, { quoted: msg });
+      return;
+    }
+    const { run, position } = enqueue(async () => {
+      try {
+        await sock.sendMessage(jid, { text: `Buscando: ${query}` }, { quoted: msg });
+        const song = await searchSong(query);
+        if (!song) {
+          await sock.sendMessage(jid, { text: 'No encontre esa cancion.' }, { quoted: msg });
+          return;
+        }
+        const mins = Math.floor(song.duration / 60);
+        const secs = String(song.duration % 60).padStart(2, '0');
+        await sock.sendMessage(
+          jid,
+          { text: `Descargando: *${song.title}* (${mins}:${secs})` },
+          { quoted: msg },
+        );
+        const file = await downloadMp3(song);
+        await sock.sendMessage(
+          jid,
+          {
+            document: fs.readFileSync(file),
+            mimetype: 'audio/mpeg',
+            fileName: `${cleanName(song.title)}.mp3`,
+            caption: song.title,
+          },
+          { quoted: msg },
+        );
+      } catch (err) {
+        console.error('[play] error:', err?.message || err);
+        await sock.sendMessage(
+          jid,
+          { text: `No pude descargar esa cancion. ${err?.message || ''}`.trim() },
+          { quoted: msg },
+        );
+      }
+    });
+    if (position > 1) {
+      await sock.sendMessage(jid, { text: `En cola, posicion ${position}.` }, { quoted: msg });
+    }
+    await run;
+  },
 };
