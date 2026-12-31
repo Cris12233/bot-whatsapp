@@ -7,7 +7,8 @@ import pino from 'pino';
 import readline from 'node:readline';
 import http from 'node:http';
 import { config } from './config.js';
-import { commands, handleReply } from './commands.js';
+import { commands, handleReply, groupSettingsStore } from './commands.js';
+import { groupSettings, isGroup, LINK_RE } from './groups.js';
 
 const logger = pino({ level: 'silent' });
 
@@ -191,6 +192,28 @@ async function start() {
     }
   });
 
+  // Bienvenidas y despedidas
+  sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+    try {
+      if (!groupSettings(groupSettingsStore, id).welcome) return;
+      for (const p of participants) {
+        const jidP = typeof p === 'string' ? p : p.id;
+        if (!jidP) continue;
+        const name = jidP.split('@')[0];
+        if (action === 'add') {
+          await sock.sendMessage(id, {
+            text: `👋 Bienvenido/a @${name} al grupo. Escribe .menu para ver lo que puedo hacer.`,
+            mentions: [jidP],
+          });
+        } else if (action === 'remove') {
+          await sock.sendMessage(id, { text: `👋 @${name} salio del grupo.`, mentions: [jidP] });
+        }
+      }
+    } catch (err) {
+      console.error('[grupos] bienvenida:', err?.message || err);
+    }
+  });
+
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const msg of messages) {
@@ -200,6 +223,20 @@ async function start() {
         if (!jid || jid === 'status@broadcast') continue;
 
         const text = textOf(msg).trim();
+        // Antilink: borra enlaces de quienes no son admins
+        if (isGroup(jid) && groupSettings(groupSettingsStore, jid).antilink && LINK_RE.test(text)) {
+          const senderLink = (msg.key.participant || '').split('@')[0].split(':')[0];
+          const meta = await sock.groupMetadata(jid).catch(() => null);
+          const admins = (meta?.participants || []).filter((p) => p.admin).map((p) => p.id.split('@')[0].split(':')[0]);
+          if (!admins.includes(senderLink)) {
+            await sock.sendMessage(jid, { delete: msg.key }).catch(() => {});
+            await sock.sendMessage(jid, {
+              text: `🚫 @${senderLink} los enlaces no estan permitidos en este grupo.`,
+              mentions: [msg.key.participant],
+            }).catch(() => {});
+            continue;
+          }
+        }
         const sender0 = (msg.key.participant || jid).split('@')[0].split(':')[0];
         if (!text.startsWith(config.prefix)) {
           // Respuesta a la eleccion audio/video del .play (1 o 2)

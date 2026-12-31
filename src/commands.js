@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import { menuImageBase64 } from './menu-image.js';
 import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from './downloads.js';
+import {
+  loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
+} from './groups.js';
+
+const settings = loadSettings();
+export { settings as groupSettingsStore };
 import { config } from './config.js';
 import { searchSongs, downloadMp3, cleanName } from './music.js';
 
@@ -83,6 +89,16 @@ function menuText() {
     `│ ${p}ig <link> - Instagram`,
     `│ ${p}fb <link> - Facebook`,
     `│ ${p}twitter <link> - X/Twitter`,
+    '╰────────────────',
+    '',
+    '╭─「 👥 *GRUPOS* (admins) 」',
+    `│ ${p}kick @usuario - Expulsar`,
+    `│ ${p}add <numero> - Agregar`,
+    `│ ${p}promote / ${p}demote @usuario`,
+    `│ ${p}tagall <mensaje> - Mencionar a todos`,
+    `│ ${p}abrir / ${p}cerrar - Grupo`,
+    `│ ${p}antilink on/off`,
+    `│ ${p}welcome on/off - Bienvenidas`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -186,6 +202,25 @@ export const commands = {
   facebook: async (ctx) => socialCommand(ctx, 'fb'),
   twitter: async (ctx) => socialCommand(ctx, 'twitter'),
   x: async (ctx) => socialCommand(ctx, 'twitter'),
+  kick: async (ctx) => groupAction(ctx, 'remove'),
+  add: async (ctx) => groupAction(ctx, 'add'),
+  promote: async (ctx) => groupAction(ctx, 'promote'),
+  demote: async (ctx) => groupAction(ctx, 'demote'),
+
+  tagall: async ({ sock, msg, jid, args, sender, isOwner }) => {
+    if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+    const { meta } = await groupInfo(sock, jid);
+    const mentions = meta.participants.map((p) => p.id);
+    const text = args.join(' ').trim() || 'Atencion a todos';
+    await sock.sendMessage(jid, { text: `📢 ${text}`, mentions }, { quoted: msg });
+  },
+
+  abrir: async (ctx) => groupOpenClose(ctx, 'not_announcement'),
+  cerrar: async (ctx) => groupOpenClose(ctx, 'announcement'),
+
+  antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
+  welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
+
 };
 
 async function socialCommand({ sock, msg, jid, args }, kind) {
@@ -211,4 +246,60 @@ async function socialCommand({ sock, msg, jid, args }, kind) {
     }
   });
   await run;
+}
+async function requireAdmin(sock, msg, jid, sender, isOwner) {
+  if (!isGroup(jid)) {
+    await sock.sendMessage(jid, { text: 'Ese comando solo funciona en grupos.' }, { quoted: msg });
+    return false;
+  }
+  const { admins, botIsAdmin } = await groupInfo(sock, jid);
+  if (!botIsAdmin) {
+    await sock.sendMessage(jid, { text: 'Necesito ser administrador del grupo para eso.' }, { quoted: msg });
+    return false;
+  }
+  if (!isOwner && !admins.includes(sender)) {
+    await sock.sendMessage(jid, { text: 'Solo los administradores pueden usar ese comando.' }, { quoted: msg });
+    return false;
+  }
+  return true;
+}
+
+async function groupAction({ sock, msg, jid, args, sender, isOwner }, action) {
+  if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+  const target = targetOf(msg, args);
+  if (!target) {
+    await sock.sendMessage(jid, { text: 'Menciona a la persona, cita su mensaje o escribe su numero.' }, { quoted: msg });
+    return;
+  }
+  try {
+    await sock.groupParticipantsUpdate(jid, [target], action);
+    const done = { remove: 'Expulsado', add: 'Agregado', promote: 'Ahora es admin', demote: 'Ya no es admin' }[action];
+    await sock.sendMessage(jid, { text: `✅ ${done}: @${target.split('@')[0]}`, mentions: [target] }, { quoted: msg });
+  } catch (err) {
+    await sock.sendMessage(jid, { text: `No pude hacerlo. ${err?.message || ''}`.trim() }, { quoted: msg });
+  }
+}
+
+async function groupOpenClose({ sock, msg, jid, sender, isOwner }, mode) {
+  if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+  try {
+    await sock.groupSettingUpdate(jid, mode);
+    await sock.sendMessage(jid, {
+      text: mode === 'announcement' ? '🔒 Grupo cerrado: solo admins escriben.' : '🔓 Grupo abierto: todos pueden escribir.',
+    }, { quoted: msg });
+  } catch (err) {
+    await sock.sendMessage(jid, { text: `No pude hacerlo. ${err?.message || ''}`.trim() }, { quoted: msg });
+  }
+}
+
+async function toggleSetting({ sock, msg, jid, args, sender, isOwner }, key, label) {
+  if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+  const value = (args[0] || '').toLowerCase();
+  if (!['on', 'off'].includes(value)) {
+    await sock.sendMessage(jid, { text: `Uso: ${config.prefix}${key} on/off` }, { quoted: msg });
+    return;
+  }
+  groupSettings(settings, jid)[key] = value === 'on';
+  saveSettings(settings);
+  await sock.sendMessage(jid, { text: `${label}: ${value === 'on' ? 'activado ✅' : 'desactivado ❌'}` }, { quoted: msg });
 }
