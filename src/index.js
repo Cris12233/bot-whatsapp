@@ -7,7 +7,7 @@ import pino from 'pino';
 import readline from 'node:readline';
 import http from 'node:http';
 import { config } from './config.js';
-import { commands, handleReply, groupSettingsStore } from './commands.js';
+import { commands, handleReply, handleNatural, groupSettingsStore } from './commands.js';
 import { groupSettings, isGroup, LINK_RE } from './groups.js';
 
 const logger = pino({ level: 'silent' });
@@ -240,7 +240,11 @@ async function start() {
         const sender0 = (msg.key.participant || jid).split('@')[0].split(':')[0];
         if (!text.startsWith(config.prefix)) {
           // Respuesta a la eleccion audio/video del .play (1 o 2)
-          await handleReply({ sock, msg, jid, sender: sender0, text });
+          const replied = await handleReply({ sock, msg, jid, sender: sender0, text });
+          if (!replied) {
+            const isOwner0 = config.ownerNumber !== '' && sender0 === config.ownerNumber;
+            await handleNatural({ sock, msg, jid, sender: sender0, text, isOwner: isOwner0 });
+          }
           continue;
         }
 

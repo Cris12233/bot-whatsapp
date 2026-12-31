@@ -373,3 +373,33 @@ async function toggleSetting({ sock, msg, jid, args, sender, isOwner }, key, lab
   saveSettings(settings);
   await sock.sendMessage(jid, { text: `${label}: ${value === 'on' ? 'activado ✅' : 'desactivado ❌'}` }, { quoted: msg });
 }
+
+// Lenguaje natural: "nova ponme X", "que clima hace en Y", "que hora es en Z"...
+// En privado responde a todo; en grupos solo si le hablan por su nombre,
+// para no meterse en la conversacion.
+export async function handleNatural(ctx) {
+  const { sock, msg, jid, sender, text } = ctx;
+  const group = jid.endsWith('@g.us');
+  const addressed = /^\s*(nova|bot)\b/i.test(text);
+  if (group && !addressed) return false;
+  const clean = text.replace(/^\s*(nova|bot)[,:\s]*/i, '').trim();
+  if (!clean) return false;
+  const lower = clean.toLowerCase();
+  const run = (cmd, args) => commands[cmd]({ ...ctx, args });
+
+  let m;
+  if ((m = lower.match(/(?:ponme|pon|reproduce|descarga(?:me)?|quiero escuchar|busca(?:me)? la cancion)\s+(.+)/))) {
+    await run('play', m[1].split(/\s+/));
+  } else if ((m = lower.match(/clima.*?(?:en|de)\s+(.+)/)) || /que clima|como esta el clima/.test(lower)) {
+    await run('clima', m ? m[1].split(/\s+/) : []);
+  } else if ((m = lower.match(/hora.*?(?:en|de)\s+(.+)/)) || /que hora es/.test(lower)) {
+    await run('hora', m ? m[1].replace(/\?/g, '').split(/\s+/) : []);
+  } else if (/^(menu|que puedes hacer|ayuda)\b/.test(lower)) {
+    await run('menu', []);
+  } else if ((m = clean.match(/^(?:di|dime en voz|nota de voz)\s+(.+)/i))) {
+    await run('tts', m[1].split(/\s+/));
+  } else {
+    await run('ia', clean.split(/\s+/));
+  }
+  return true;
+}
