@@ -79,7 +79,7 @@ export async function askAI(question) {
   const prompt =
     'Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Pregunta: ' +
     question.slice(0, 500);
-  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}`);
+  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-fast`);
   if (!res.ok) throw new Error('La IA no respondio, intenta de nuevo.');
   const text = (await res.text()).trim();
   if (!text) throw new Error('La IA no respondio, intenta de nuevo.');
