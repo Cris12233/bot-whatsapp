@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { menuImageBase64 } from './menu-image.js';
+import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from './downloads.js';
 import { config } from './config.js';
 import { searchSongs, downloadMp3, cleanName } from './music.js';
 
@@ -35,7 +37,15 @@ function menuText() {
     '╭─「 🎵 *MUSICA* 」',
     `│ ${p}play <cancion>`,
     '│   Descarga la cancion en MP3',
-    `│ ${p}letra <cancion> (muy pronto)`,
+    `│ ${p}video <cancion>`,
+    '│   Descarga el video en MP4',
+    '╰────────────────',
+    '',
+    '╭─「 📥 *DESCARGAS* 」',
+    `│ ${p}tiktok <link>`,
+    `│ ${p}ig <link> - Instagram`,
+    `│ ${p}fb <link> - Facebook`,
+    `│ ${p}twitter <link> - X/Twitter`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -130,4 +140,64 @@ export const commands = {
     }
     await run;
   },
+
+  video: async ({ sock, msg, jid, args }) => {
+    const query = args.join(' ').trim();
+    if (!query) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}video nombre o enlace` }, { quoted: msg });
+      return;
+    }
+    const { run } = enqueue(async () => {
+      try {
+        await sock.sendMessage(jid, { text: `Buscando video: ${query}` }, { quoted: msg });
+        const id = query.match(/(?:v=|youtu\.be\/)([\w-]{11})/)?.[1];
+        const song = id
+          ? { id, title: 'Video', duration: 0 }
+          : (await searchSongs(query))[0];
+        if (!song) throw new Error('No encontre ese video.');
+        const file = await downloadVideo(song);
+        await sock.sendMessage(
+          jid,
+          { video: fs.readFileSync(file), caption: song.title },
+          { quoted: msg },
+        );
+      } catch (err) {
+        await sock.sendMessage(jid, { text: `No pude descargar el video. ${err?.message || ''}`.trim() }, { quoted: msg });
+      }
+    });
+    await run;
+  },
+
+  tiktok: async (ctx) => socialCommand(ctx, 'tiktok'),
+  ig: async (ctx) => socialCommand(ctx, 'ig'),
+  instagram: async (ctx) => socialCommand(ctx, 'ig'),
+  fb: async (ctx) => socialCommand(ctx, 'fb'),
+  facebook: async (ctx) => socialCommand(ctx, 'fb'),
+  twitter: async (ctx) => socialCommand(ctx, 'twitter'),
+  x: async (ctx) => socialCommand(ctx, 'twitter'),
 };
+
+async function socialCommand({ sock, msg, jid, args }, kind) {
+  const url = args.find((a) => a.startsWith('http'));
+  if (!url) {
+    await sock.sendMessage(jid, { text: `Uso: ${config.prefix}${kind} <enlace>` }, { quoted: msg });
+    return;
+  }
+  const { run } = enqueue(async () => {
+    try {
+      await sock.sendMessage(jid, { text: 'Descargando...' }, { quoted: msg });
+      const { buffer, title, type } =
+        kind === 'tiktok' ? await downloadTikTok(url)
+        : kind === 'twitter' ? await downloadTwitter(url)
+        : await downloadSocial(url, kind);
+      await sock.sendMessage(
+        jid,
+        type === 'video' ? { video: buffer, caption: title } : { image: buffer, caption: title },
+        { quoted: msg },
+      );
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude descargar eso. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  });
+  await run;
+}
