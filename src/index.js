@@ -423,7 +423,7 @@ function autoClean() {
   }
 }
 autoClean();
-setInterval(autoClean, 6 * 60 * 60 * 1000);
+setInterval(autoClean, 30 * 60 * 1000);
 
 start().catch((err) => {
   console.error('[fatal]', err);
