@@ -7,6 +7,8 @@ import makeWASocket, {
 import pino from 'pino';
 import readline from 'node:readline';
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import { config } from './config.js';
 import { commands, handleReply, handleNatural, groupSettingsStore } from './commands.js';
 import { groupSettings, isGroup, LINK_RE, cachedMetadata, socketGroupCache } from './groups.js';
@@ -400,6 +402,28 @@ async function startSubBot(mainSock, jid, msg, number) {
     }
   }
 }
+
+// Limpieza automatica: borra cache de mas de 3 dias cada 6 horas para
+// que el disco de Botkeep no se llene con descargas y sub-bots.
+function autoClean() {
+  try {
+    const dir = 'cache';
+    if (!fs.existsSync(dir)) return;
+    const limit = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    let removed = 0;
+    for (const file of fs.readdirSync(dir)) {
+      const full = path.join(dir, file);
+      try {
+        if (fs.statSync(full).mtimeMs < limit) { fs.unlinkSync(full); removed++; }
+      } catch {}
+    }
+    if (removed) console.log(`[limpieza] ${removed} archivos de cache borrados`);
+  } catch (err) {
+    console.error('[limpieza]', err?.message || err);
+  }
+}
+autoClean();
+setInterval(autoClean, 6 * 60 * 60 * 1000);
 
 start().catch((err) => {
   console.error('[fatal]', err);
