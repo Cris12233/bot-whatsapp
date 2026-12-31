@@ -17,6 +17,45 @@ function enqueue(task) {
 
 const startedAt = Date.now();
 
+// Elecciones pendientes del .play: clave jid+sender -> { song, expires }
+const pendingChoices = new Map();
+
+export async function handleReply({ sock, msg, jid, sender, text }) {
+  const key = `${jid}|${sender}`;
+  const pending = pendingChoices.get(key);
+  if (!pending) return false;
+  if (Date.now() > pending.expires) {
+    pendingChoices.delete(key);
+    return false;
+  }
+  const choice = text.trim().toLowerCase();
+  const wantsAudio = ['1', 'audio', 'mp3'].includes(choice);
+  const wantsVideo = ['2', 'video', 'mp4'].includes(choice);
+  if (!wantsAudio && !wantsVideo) return false;
+  pendingChoices.delete(key);
+  const { song } = pending;
+  const { run } = enqueue(async () => {
+    try {
+      if (wantsAudio) {
+        const file = await downloadMp3(song);
+        await sock.sendMessage(jid, {
+          document: fs.readFileSync(file),
+          mimetype: 'audio/mpeg',
+          fileName: `${cleanName(song.title)}.mp3`,
+          caption: song.title,
+        }, { quoted: msg });
+      } else {
+        const file = await downloadVideo(song);
+        await sock.sendMessage(jid, { video: fs.readFileSync(file), caption: song.title }, { quoted: msg });
+      }
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude descargarlo. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  });
+  await run;
+  return true;
+}
+
 function uptimeText() {
   const s = Math.floor((Date.now() - startedAt) / 1000);
   const h = Math.floor(s / 3600);
@@ -36,9 +75,7 @@ function menuText() {
     '',
     '╭─「 🎵 *MUSICA* 」',
     `│ ${p}play <cancion>`,
-    '│   Descarga la cancion en MP3',
-    `│ ${p}video <cancion>`,
-    '│   Descarga el video en MP4',
+    '│   Elige audio MP3 o video MP4',
     '╰────────────────',
     '',
     '╭─「 📥 *DESCARGAS* 」',
@@ -81,66 +118,40 @@ export const commands = {
   ayuda: async (ctx) => commands.menu(ctx),
   help: async (ctx) => commands.menu(ctx),
 
-  play: async ({ sock, msg, jid, args }) => {
+  play: async ({ sock, msg, jid, args, sender }) => {
     const query = args.join(' ').trim();
     if (!query) {
       await sock.sendMessage(jid, { text: `Uso: ${config.prefix}play nombre de la cancion` }, { quoted: msg });
       return;
     }
-    const { run, position } = enqueue(async () => {
-      try {
-        await sock.sendMessage(jid, { text: `Buscando: ${query}` }, { quoted: msg });
-        const candidates = await searchSongs(query);
-        if (!candidates.length) {
-          await sock.sendMessage(jid, { text: 'No encontre esa cancion.' }, { quoted: msg });
-          return;
-        }
-        let song = null;
-        let file = null;
-        let lastError = null;
-        for (const candidate of candidates.slice(0, 1)) {
-          try {
-            file = await downloadMp3(candidate);
-            song = candidate;
-            break;
-          } catch (err) {
-            lastError = err;
-            console.error(`[play] fallo ${candidate.id}:`, err?.message || err);
-          }
-        }
-        if (!song) throw lastError || new Error('Ningun resultado se pudo descargar.');
-        const mins = Math.floor(song.duration / 60);
-        const secs = String(song.duration % 60).padStart(2, '0');
-        await sock.sendMessage(
-          jid,
-          { text: `Enviando: *${song.title}* (${mins}:${secs})` },
-          { quoted: msg },
-        );
-        await sock.sendMessage(
-          jid,
-          {
-            document: fs.readFileSync(file),
-            mimetype: 'audio/mpeg',
-            fileName: `${cleanName(song.title)}.mp3`,
-            caption: song.title,
-          },
-          { quoted: msg },
-        );
-      } catch (err) {
-        console.error('[play] error:', err?.message || err);
-        await sock.sendMessage(
-          jid,
-          { text: `No pude descargar esa cancion. ${err?.message || ''}`.trim() },
-          { quoted: msg },
-        );
+    try {
+      await sock.sendMessage(jid, { text: `Buscando: ${query}` }, { quoted: msg });
+      const song = (await searchSongs(query))[0];
+      if (!song) {
+        await sock.sendMessage(jid, { text: 'No encontre esa cancion.' }, { quoted: msg });
+        return;
       }
-    });
-    if (position > 1) {
-      await sock.sendMessage(jid, { text: `En cola, posicion ${position}.` }, { quoted: msg });
+      pendingChoices.set(`${jid}|${sender}`, { song, expires: Date.now() + 2 * 60_000 });
+      const mins = Math.floor(song.duration / 60);
+      const secs = String(song.duration % 60).padStart(2, '0');
+      const caption = [
+        `🎯 *${song.title}* (${mins}:${secs})`,
+        '',
+        '¿Como lo quieres?',
+        '*1* - 🎵 Audio MP3',
+        '*2* - 🎬 Video MP4',
+        '',
+        '_Responde con el numero_',
+      ].join('\n');
+      if (song.thumbnail) {
+        await sock.sendMessage(jid, { image: { url: song.thumbnail }, caption }, { quoted: msg });
+      } else {
+        await sock.sendMessage(jid, { text: caption }, { quoted: msg });
+      }
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude buscar eso. ${err?.message || ''}`.trim() }, { quoted: msg });
     }
-    await run;
   },
-
   video: async ({ sock, msg, jid, args }) => {
     const query = args.join(' ').trim();
     if (!query) {

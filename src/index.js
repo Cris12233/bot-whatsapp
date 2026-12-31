@@ -7,7 +7,7 @@ import pino from 'pino';
 import readline from 'node:readline';
 import http from 'node:http';
 import { config } from './config.js';
-import { commands } from './commands.js';
+import { commands, handleReply } from './commands.js';
 
 const logger = pino({ level: 'silent' });
 
@@ -200,7 +200,12 @@ async function start() {
         if (!jid || jid === 'status@broadcast') continue;
 
         const text = textOf(msg).trim();
-        if (!text.startsWith(config.prefix)) continue;
+        const sender0 = (msg.key.participant || jid).split('@')[0].split(':')[0];
+        if (!text.startsWith(config.prefix)) {
+          // Respuesta a la eleccion audio/video del .play (1 o 2)
+          await handleReply({ sock, msg, jid, sender: sender0, text });
+          continue;
+        }
 
         const [rawCmd, ...args] = text.slice(config.prefix.length).trim().split(/\s+/);
         const cmd = (rawCmd || '').toLowerCase();
