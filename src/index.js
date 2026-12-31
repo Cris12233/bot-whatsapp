@@ -409,7 +409,7 @@ function autoClean() {
   try {
     const dir = 'cache';
     if (!fs.existsSync(dir)) return;
-    const limit = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const limit = Date.now() - 24 * 60 * 60 * 1000;
     let removed = 0;
     for (const file of fs.readdirSync(dir)) {
       const full = path.join(dir, file);
