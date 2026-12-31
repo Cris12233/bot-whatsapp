@@ -1,1 +1,17 @@
-{"dependencies":{"@whiskeysockets/baileys":"^6.7.0","pino":"^9.0.0","qrcode-terminal":"^0.12.0"},"description":"Bot de WhatsApp de entretenimiento (fase 1: conexion, ping y menu)","engines":{"node":">=18"},"main":"src/index.js","name":"bot-whatsapp","scripts":{"start":"node src/index.js"},"type":"module","version":"0.1.0"}
+{
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.0",
+    "pino": "^9.0.0"
+  },
+  "description": "Bot de WhatsApp de entretenimiento (fase 1: conexion, ping y menu)",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "src/index.js",
+  "name": "bot-whatsapp",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

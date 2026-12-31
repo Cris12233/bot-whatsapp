@@ -4,8 +4,8 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
-import qrcode from 'qrcode-terminal';
 import readline from 'node:readline';
+import http from 'node:http';
 import { config } from './config.js';
 import { commands } from './commands.js';
 
@@ -14,6 +14,68 @@ const logger = pino({ level: 'silent' });
 // Numero del bot para la vinculacion con codigo de 8 digitos.
 // Sale de BOT_NUMBER o se pide en la consola al arrancar.
 let botNumber = config.botNumber;
+
+// Pagina web de vinculacion: algunos hostings no dejan escribir en la
+// consola, asi que el numero se puede meter desde el navegador y la
+// misma pagina muestra el codigo de 8 digitos.
+let pairingSock = null;
+let pairingCode = '';
+let pairingError = '';
+
+async function requestCode() {
+  if (!pairingSock || !botNumber) return;
+  try {
+    const code = await pairingSock.requestPairingCode(botNumber);
+    pairingCode = code?.match(/.{1,4}/g)?.join('-') || code;
+    pairingError = '';
+    console.log(`\n  CODIGO DE VINCULACION: ${pairingCode}\n`);
+  } catch (err) {
+    pairingError = err?.message || String(err);
+    console.error('[bot] No se pudo pedir el codigo:', pairingError);
+  }
+}
+
+function startPairingPage() {
+  const port = process.env.PORT || 3000;
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', async () => {
+        const params = new URLSearchParams(body);
+        botNumber = (params.get('numero') || '').replace(/\D/g, '');
+        pairingCode = '';
+        pairingError = '';
+        if (botNumber) await requestCode();
+        res.writeHead(302, { Location: '/' });
+        res.end();
+      });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vincular bot</title></head>
+<body style="font-family:sans-serif;max-width:420px;margin:40px auto;padding:0 16px">
+<h2>Vincular el bot de WhatsApp</h2>
+${pairingCode ? `<p>Tu codigo de 8 digitos es:</p>
+<p style="font-size:36px;font-weight:bold;letter-spacing:2px">${pairingCode}</p>
+<p>En el telefono del bot: WhatsApp &gt; Dispositivos vinculados &gt;
+Vincular un dispositivo &gt; Vincular con numero de telefono.</p>` : ''}
+${pairingError ? `<p style="color:red">Error: ${pairingError}</p>` : ''}
+<form method="POST">
+<label>Numero del bot con codigo de pais (solo digitos):</label><br>
+<input name="numero" inputmode="numeric" placeholder="5215512345678"
+ style="width:100%;font-size:20px;padding:10px;margin:10px 0" required>
+<button style="width:100%;font-size:18px;padding:12px">Pedir codigo de 8 digitos</button>
+</form>
+<p>Si el codigo vence, vuelve a pedirlo aqui.</p>
+</body></html>`);
+  });
+  server.listen(port, () => {
+    console.log(`[bot] Pagina de vinculacion en el puerto ${port} (abre la URL de tu servidor en Botkeep)`);
+  });
+}
 
 function askInConsole(question) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -50,14 +112,13 @@ async function start() {
     console.log('========================================');
     const answer = await askInConsole(
       'Escribe el numero del bot con codigo de pais, solo digitos\n' +
-        '(ejemplo Mexico: 5215512345678) y pulsa Enter.\n' +
-        'Dejalo vacio y pulsa Enter para vincular con QR: ',
+        '(ejemplo Mexico: 5215512345678) y pulsa Enter: ',
     );
     botNumber = String(answer || '').replace(/\D/g, '');
     if (botNumber) {
       console.log(`[bot] Numero recibido: ${botNumber}. Pidiendo codigo de 8 digitos...`);
     } else {
-      console.log('[bot] Sin numero: se vinculara con QR.');
+      console.log('[bot] Sin numero en consola: metelo en la pagina de vinculacion o en BOT_NUMBER.');
     }
   }
 
@@ -71,6 +132,12 @@ async function start() {
     browser: [config.botName, 'Chrome', '1.0.0'],
   });
 
+  pairingSock = sock;
+  if (!state.creds.registered && !globalThis.__pairingPageStarted) {
+    globalThis.__pairingPageStarted = true;
+    startPairingPage();
+  }
+
   sock.ev.on('creds.update', saveCreds);
 
   // Vinculacion con codigo de 8 digitos (sin QR): si BOT_NUMBER esta
@@ -79,28 +146,15 @@ async function start() {
   // WhatsApp > Dispositivos vinculados > Vincular un dispositivo >
   // Vincular con numero de telefono.
   if (botNumber && !state.creds.registered) {
-    setTimeout(async () => {
-      try {
-        const code = await sock.requestPairingCode(botNumber);
-        const formatted = code?.match(/.{1,4}/g)?.join('-') || code;
-        console.log('\n========================================');
-        console.log(`  CODIGO DE VINCULACION: ${formatted}`);
-        console.log('========================================');
-        console.log('En el telefono del bot: WhatsApp > Dispositivos vinculados');
-        console.log('> Vincular un dispositivo > Vincular con numero de telefono\n');
-      } catch (err) {
-        console.error('[bot] No se pudo pedir el codigo de vinculacion:', err?.message || err);
-      }
-    }, 3000);
+    setTimeout(requestCode, 3000);
   }
 
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update;
 
+    // Sin QR: la vinculacion es solo con codigo de 8 digitos.
     if (qr && !botNumber) {
-      console.log('\nEscanea este QR con el WhatsApp del numero del bot:');
-      console.log('WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo\n');
-      qrcode.generate(qr, { small: true });
+      console.log('[bot] Esperando el numero en la pagina de vinculacion o en BOT_NUMBER...');
     }
 
     if (connection === 'open') {
