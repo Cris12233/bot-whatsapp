@@ -227,7 +227,7 @@ async function start() {
         if (isGroup(jid) && groupSettings(groupSettingsStore, jid).antilink && LINK_RE.test(text)) {
           const senderLink = (msg.key.participant || '').split('@')[0].split(':')[0];
           const meta = await sock.groupMetadata(jid).catch(() => null);
-          const admins = (meta?.participants || []).filter((p) => p.admin).map((p) => p.id.split('@')[0].split(':')[0]);
+          const admins = (meta?.participants || []).filter((p) => p.admin).flatMap((p) => [p.id, p.lid, p.phoneNumber].filter(Boolean).map((x) => x.split('@')[0].split(':')[0]));
           if (!admins.includes(senderLink)) {
             await sock.sendMessage(jid, { delete: msg.key }).catch(() => {});
             await sock.sendMessage(jid, {

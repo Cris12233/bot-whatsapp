@@ -25,13 +25,17 @@ export function groupSettings(settings, jid) {
 
 export const isGroup = (jid) => jid.endsWith('@g.us');
 
+const numOf = (id) => (id || '').split('@')[0].split(':')[0];
+
 export async function groupInfo(sock, jid) {
   const meta = await sock.groupMetadata(jid);
-  const botId = (sock.user?.id || '').split(':')[0];
+  // WhatsApp ahora identifica a muchos con LID en vez del numero:
+  // hay que comparar contra id y lid de cada participante.
   const admins = meta.participants
     .filter((p) => p.admin)
-    .map((p) => p.id.split('@')[0].split(':')[0]);
-  return { meta, admins, botIsAdmin: admins.includes(botId) };
+    .flatMap((p) => [numOf(p.id), numOf(p.lid), numOf(p.phoneNumber)].filter(Boolean));
+  const botIds = [numOf(sock.user?.id), numOf(sock.user?.lid)].filter(Boolean);
+  return { meta, admins, botIsAdmin: botIds.some((id) => admins.includes(id)) };
 }
 
 // A quien va dirigido el comando: mencionado, citado o numero escrito
