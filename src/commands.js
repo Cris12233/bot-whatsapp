@@ -245,7 +245,7 @@ export const commands = {
     }
     try {
       const audio = await tts(text);
-      await sock.sendMessage(jid, { audio, mimetype: 'audio/mpeg', ptt: true }, { quoted: msg });
+      await sock.sendMessage(jid, { audio, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: err?.message || 'No pude generar la voz.' }, { quoted: msg });
     }

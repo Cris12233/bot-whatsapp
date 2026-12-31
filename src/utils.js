@@ -1,4 +1,6 @@
 // Utilidades con APIs publicas sin llave.
+import ffmpegPath from 'ffmpeg-static';
+import { spawn } from 'node:child_process';
 
 const WEATHER_CODES = {
   0: 'Despejado ☀️', 1: 'Mayormente despejado 🌤️', 2: 'Parcialmente nublado ⛅',
@@ -45,7 +47,23 @@ export async function tts(text) {
     headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
   });
   if (!res.ok) throw new Error('No pude generar la voz.');
-  return Buffer.from(await res.arrayBuffer());
+  const mp3 = Buffer.from(await res.arrayBuffer());
+  // Las notas de voz de WhatsApp van en OGG/Opus; el MP3 crudo marca
+  // "audio no disponible".
+  return mp3ToOpus(mp3);
+}
+
+function mp3ToOpus(mp3) {
+  return new Promise((resolve, reject) => {
+    const ff = spawn(ffmpegPath, [
+      '-y', '-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '32k', '-f', 'ogg', 'pipe:1',
+    ], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const chunks = [];
+    ff.stdout.on('data', (d) => chunks.push(d));
+    ff.on('error', reject);
+    ff.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error('No pude convertir la voz.'))));
+    ff.stdin.end(mp3);
+  });
 }
 
 export async function qrImage(text) {
