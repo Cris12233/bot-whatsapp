@@ -30,6 +30,17 @@ const numOf = (id) => (id || '').split('@')[0].split(':')[0];
 // Cache de metadatos: pedirlos a WhatsApp en cada mensaje satura el bot
 // cuando hay muchos grupos activos. Se refresca cada 5 minutos.
 const metaCache = new Map();
+// La misma cache se le pasa a Baileys como cachedGroupMetadata: sin eso,
+// Baileys pide los participantes a WhatsApp en CADA mensaje que manda a
+// un grupo, y eso es lo que satura (rate-overlimit) con muchos grupos.
+export const socketGroupCache = {
+  get: (jid) => {
+    const hit = metaCache.get(jid);
+    return hit && Date.now() - hit.at < 5 * 60 * 1000 ? hit.meta : undefined;
+  },
+  set: (jid, meta) => metaCache.set(jid, { meta, at: Date.now() }),
+  del: (jid) => metaCache.delete(jid),
+};
 export async function cachedMetadata(sock, jid) {
   const hit = metaCache.get(jid);
   if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.meta;

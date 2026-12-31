@@ -8,7 +8,7 @@ import readline from 'node:readline';
 import http from 'node:http';
 import { config } from './config.js';
 import { commands, handleReply, handleNatural, groupSettingsStore } from './commands.js';
-import { groupSettings, isGroup, LINK_RE, cachedMetadata } from './groups.js';
+import { groupSettings, isGroup, LINK_RE, cachedMetadata, socketGroupCache } from './groups.js';
 
 const logger = pino({ level: 'silent' });
 
@@ -159,6 +159,7 @@ async function start() {
     // presentarse como un sistema conocido; con nombre personalizado
     // marca "no se pudo vincular el numero de telefono".
     browser: ['Mac OS', 'Chrome', '14.4.1'],
+    cachedGroupMetadata: async (jid) => socketGroupCache.get(jid),
   });
 
   pairingSock = sock;
@@ -188,6 +189,11 @@ async function start() {
 
     if (connection === 'open') {
       console.log(`[bot] Conectado como ${sock.user?.id || 'desconocido'}`);
+      // Precargar los metadatos de todos los grupos una sola vez
+      sock.groupFetchAllParticipating().then((groups) => {
+        for (const [jid, meta] of Object.entries(groups)) socketGroupCache.set(jid, meta);
+        console.log(`[bot] Cache de ${Object.keys(groups).length} grupos lista`);
+      }).catch(() => {});
     }
 
     if (connection === 'close') {
@@ -205,6 +211,7 @@ async function start() {
 
   // Bienvenidas y despedidas
   sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+    socketGroupCache.del(id);
     try {
       if (!groupSettings(groupSettingsStore, id).welcome) return;
       for (const p of participants) {
