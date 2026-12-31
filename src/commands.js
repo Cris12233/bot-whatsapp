@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { menuImageBase64 } from './menu-image.js';
 import { config } from './config.js';
 import { searchSongs, downloadMp3, cleanName } from './music.js';
 
@@ -28,15 +28,22 @@ function uptimeText() {
 function menuText() {
   const p = config.prefix;
   return [
-    `*${config.botName}*`,
+    '╭━━━〔 🎧 *' + config.botName + '* 〕━━━╮',
+    '┃  Tu bot de musica en WhatsApp',
+    '╰━━━━━━━━━━━━━━━━━━━━╯',
     '',
-    '*Comandos disponibles*',
-    `${p}ping - Estado del bot`,
-    `${p}menu - Este menu`,
-    `${p}play <cancion> - Musica en MP3`,
+    '╭─「 🎵 *MUSICA* 」',
+    `│ ${p}play <cancion>`,
+    '│   Descarga la cancion en MP3',
+    `│ ${p}letra <cancion> (muy pronto)`,
+    '╰────────────────',
     '',
-    '*Muy pronto*',
-    `${p}letra <cancion> - Letra de la cancion`,
+    '╭─「 ⚙️ *GENERAL* 」',
+    `│ ${p}ping - Estado del bot`,
+    `│ ${p}menu - Este menu`,
+    '╰────────────────',
+    '',
+    '_Ejemplo: ' + p + 'play tu me celas eme malafe_',
   ].join('\n');
 }
 
@@ -54,7 +61,12 @@ export const commands = {
     );
   },
   menu: async ({ sock, msg, jid }) => {
-    await sock.sendMessage(jid, { text: menuText() }, { quoted: msg });
+    try {
+      const image = Buffer.from(menuImageBase64, 'base64');
+      await sock.sendMessage(jid, { image, caption: menuText() }, { quoted: msg });
+    } catch {
+      await sock.sendMessage(jid, { text: menuText() }, { quoted: msg });
+    }
   },
   ayuda: async (ctx) => commands.menu(ctx),
   help: async (ctx) => commands.menu(ctx),
