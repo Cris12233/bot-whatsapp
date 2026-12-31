@@ -4,7 +4,8 @@
     "pino": "^9.0.0",
     "ffmpeg-static": "^5.2.0",
     "@distube/ytdl-core": "^5.0.0",
-    "soundcloud-downloader": "^1.0.0"
+    "soundcloud-downloader": "^1.0.0",
+    "tubepull": "^1.1.0"
   },
   "description": "Bot de WhatsApp de entretenimiento con musica en MP3 (fase 2: .play)",
   "engines": {

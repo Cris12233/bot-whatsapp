@@ -1,5 +1,6 @@
 import { Ytdl, Quality } from '@distube/ytdl-core';
 import scdlModule from 'soundcloud-downloader';
+import { TubePull } from 'tubepull';
 const scdl = scdlModule.default || scdlModule;
 import ffmpegPath from 'ffmpeg-static';
 import { spawn } from 'node:child_process';
@@ -166,6 +167,25 @@ export async function downloadMp3(song) {
 
   if (song.duration > MAX_SECONDS) {
     throw new Error(`La cancion dura ${Math.round(song.duration / 60)} min y el limite es ${Math.round(MAX_SECONDS / 60)} min.`);
+  }
+
+  // Primer intento: tubepull (lo usan bots activos como Nayra-MD),
+  // baja el MP3 directo de YouTube.
+  try {
+    const tp = await TubePull.create();
+    const tmpDir = path.join(CACHE_DIR, `tp-${song.id}`);
+    fs.mkdirSync(tmpDir, { recursive: true });
+    await tp.download(`https://www.youtube.com/watch?v=${song.id}`, {
+      type: 'audio', audioFormat: 'mp3', outputDir: tmpDir,
+    });
+    const got = fs.readdirSync(tmpDir).find((f) => f.endsWith('.mp3'));
+    if (!got) throw new Error('tubepull no dejo archivo.');
+    fs.renameSync(path.join(tmpDir, got), outFile);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    pruneCache();
+    return outFile;
+  } catch (err) {
+    console.error('[play] tubepull fallo:', err?.message || err);
   }
 
   let stream;
