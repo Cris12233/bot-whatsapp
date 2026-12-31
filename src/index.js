@@ -1,0 +1,96 @@
+import makeWASocket, {
+  DisconnectReason,
+  useMultiFileAuthState,
+  fetchLatestBaileysVersion,
+} from '@whiskeysockets/baileys';
+import pino from 'pino';
+import qrcode from 'qrcode-terminal';
+import { config } from './config.js';
+import { commands } from './commands.js';
+
+const logger = pino({ level: 'silent' });
+
+function textOf(msg) {
+  const m = msg.message;
+  if (!m) return '';
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    ''
+  );
+}
+
+async function start() {
+  const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
+  const { version } = await fetchLatestBaileysVersion();
+
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    logger,
+    printQRInTerminal: false,
+    browser: [config.botName, 'Chrome', '1.0.0'],
+  });
+
+  sock.ev.on('creds.update', saveCreds);
+
+  sock.ev.on('connection.update', (update) => {
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      console.log('\nEscanea este QR con el WhatsApp del numero del bot:');
+      console.log('WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo\n');
+      qrcode.generate(qr, { small: true });
+    }
+
+    if (connection === 'open') {
+      console.log(`[bot] Conectado como ${sock.user?.id || 'desconocido'}`);
+    }
+
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode;
+      const loggedOut = code === DisconnectReason.loggedOut;
+      console.log(`[bot] Conexion cerrada (codigo ${code}).`);
+      if (loggedOut) {
+        console.log('[bot] Sesion cerrada desde el telefono. Borra la carpeta de sesion y vuelve a escanear el QR.');
+      } else {
+        console.log('[bot] Reconectando en 5 segundos...');
+        setTimeout(start, 5000);
+      }
+    }
+  });
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
+    for (const msg of messages) {
+      try {
+        if (!msg.message || msg.key.fromMe) continue;
+        const jid = msg.key.remoteJid;
+        if (!jid || jid === 'status@broadcast') continue;
+
+        const text = textOf(msg).trim();
+        if (!text.startsWith(config.prefix)) continue;
+
+        const [rawCmd, ...args] = text.slice(config.prefix.length).trim().split(/\s+/);
+        const cmd = (rawCmd || '').toLowerCase();
+        const handler = commands[cmd];
+        if (!handler) continue;
+
+        const sender = (msg.key.participant || jid).split('@')[0].split(':')[0];
+        const isOwner = config.ownerNumber !== '' && sender === config.ownerNumber;
+
+        console.log(`[cmd] ${config.prefix}${cmd} de ${sender} en ${jid}`);
+        await handler({ sock, msg, jid, args, sender, isOwner });
+      } catch (err) {
+        console.error('[error] procesando mensaje:', err?.message || err);
+      }
+    }
+  });
+}
+
+start().catch((err) => {
+  console.error('[fatal]', err);
+  process.exit(1);
+});
