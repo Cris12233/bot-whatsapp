@@ -75,7 +75,13 @@ export async function qrImage(text) {
 }
 
 // IA gratis sin llave (Pollinations)
+// Cache de respuestas de IA en memoria (como el texto.json de LunaBot):
+// pregunta repetida = respuesta al instante sin llamar la API.
+const aiCache = new Map();
+
 export async function askAI(question) {
+  const key = question.trim().toLowerCase();
+  if (aiCache.has(key)) return aiCache.get(key);
   const now = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
   const prompt =
     `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Si preguntan la hora de otro estado o ciudad, calculala desde esa hora con su diferencia de zona horaria. Pregunta: ` +
@@ -84,7 +90,10 @@ export async function askAI(question) {
   if (!res.ok) throw new Error('La IA no respondio, intenta de nuevo.');
   const text = (await res.text()).trim();
   if (!text) throw new Error('La IA no respondio, intenta de nuevo.');
-  return text.slice(0, 3500);
+  const answer = text.slice(0, 3500);
+  if (aiCache.size > 200) aiCache.clear();
+  aiCache.set(key, answer);
+  return answer;
 }
 
 // Hora actual de una ciudad (zona horaria de Open-Meteo)
