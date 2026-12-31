@@ -1,5 +1,6 @@
 import makeWASocket, {
   DisconnectReason,
+  downloadMediaMessage,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
 } from '@whiskeysockets/baileys';
@@ -11,6 +12,44 @@ import { commands, handleReply, handleNatural, groupSettingsStore } from './comm
 import { groupSettings, isGroup, LINK_RE, cachedMetadata, socketGroupCache } from './groups.js';
 
 const logger = pino({ level: 'silent' });
+
+// Anti-eliminar: guarda los ultimos mensajes de cada chat (texto y
+// media) para reenviarlos si alguien los borra. Solo en grupos donde
+// un admin lo activo con .antidelete on.
+const recentMessages = new Map();
+function rememberMessage(msg) {
+  const jid = msg.key.remoteJid;
+  if (!recentMessages.has(jid)) recentMessages.set(jid, new Map());
+  const store = recentMessages.get(jid);
+  store.set(msg.key.id, msg);
+  if (store.size > 100) store.delete(store.keys().next().value);
+}
+
+async function handleRevoke(sock, msg) {
+  const jid = msg.key.remoteJid;
+  if (!isGroup(jid) || !groupSettings(groupSettingsStore, jid).antidelete) return;
+  const deletedId = msg.message?.protocolMessage?.key?.id;
+  const original = recentMessages.get(jid)?.get(deletedId);
+  if (!original) return;
+  const sender = (original.key.participant || '').split('@')[0].split(':')[0];
+  const text = textOf(original);
+  try {
+    await sock.sendMessage(jid, {
+      text: `🗑️ @${sender} borro un mensaje${text ? `:\n\n${text}` : ' (media abajo)'}`,
+      mentions: [original.key.participant],
+    });
+    const m = original.message;
+    if (m?.imageMessage || m?.videoMessage || m?.audioMessage || m?.stickerMessage) {
+      const buffer = await downloadMediaMessage(original, 'buffer', {});
+      if (m.imageMessage) await sock.sendMessage(jid, { image: buffer, caption: m.imageMessage.caption || '' });
+      else if (m.videoMessage) await sock.sendMessage(jid, { video: buffer, caption: m.videoMessage.caption || '' });
+      else if (m.audioMessage) await sock.sendMessage(jid, { audio: buffer, mimetype: m.audioMessage.mimetype || 'audio/ogg; codecs=opus', ptt: !!m.audioMessage.ptt });
+      else if (m.stickerMessage) await sock.sendMessage(jid, { sticker: buffer });
+    }
+  } catch (err) {
+    console.error('[antidelete]', err?.message || err);
+  }
+}
 
 // Freno anti-saturacion: cada usuario puede mandar un comando cada
 // 3 segundos; el resto se ignora en silencio.
@@ -244,6 +283,11 @@ async function handleMessage(sock, msg) {
       try {
         if (!msg.message || msg.key.fromMe) return;
         const jid = msg.key.remoteJid;
+        if (msg.message.protocolMessage?.type === 0) {
+          await handleRevoke(sock, msg);
+          return;
+        }
+        rememberMessage(msg);
         if (!jid || jid === 'status@broadcast') return;
 
         const text = textOf(msg).trim();

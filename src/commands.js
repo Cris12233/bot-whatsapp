@@ -101,6 +101,7 @@ function menuText() {
     `│ ${p}abrir / ${p}cerrar - Grupo`,
     `│ ${p}antilink on/off`,
     `│ ${p}welcome on/off - Bienvenidas`,
+    `│ ${p}antidelete on/off`,
     '╰────────────────',
     '',
     '╭─「 🛠️ *UTILIDADES* 」',
@@ -231,6 +232,7 @@ export const commands = {
 
   antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
+  antidelete: async (ctx) => toggleSetting(ctx, 'antidelete', 'Anti-eliminar'),
 
   clima: async ({ sock, msg, jid, args }) => {
     const city = args.join(' ').trim() || 'Ciudad de Mexico';
