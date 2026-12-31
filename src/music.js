@@ -1,5 +1,6 @@
 import { Ytdl, Quality } from '@distube/ytdl-core';
-import scdl from 'soundcloud-downloader';
+import scdlModule from 'soundcloud-downloader';
+const scdl = scdlModule.default || scdlModule;
 import ffmpegPath from 'ffmpeg-static';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
