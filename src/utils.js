@@ -76,8 +76,9 @@ export async function qrImage(text) {
 
 // IA gratis sin llave (Pollinations)
 export async function askAI(question) {
+  const now = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
   const prompt =
-    'Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Pregunta: ' +
+    `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Pregunta: ` +
     question.slice(0, 500);
   const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-fast`);
   if (!res.ok) throw new Error('La IA no respondio, intenta de nuevo.');
