@@ -10,12 +10,18 @@ const CACHE_DIR = process.env.CACHE_DIR || 'cache';
 const MAX_SECONDS = Number(process.env.MAX_SONG_SECONDS || 600);
 const CACHE_MAX_MB = Number(process.env.CACHE_MAX_MB || 800);
 
-let yt = null;
-async function getYT() {
-  // Cliente ANDROID: el cliente web marca muchos videos como
-  // "unplayable" al descargar; el de Android los deja bajar.
-  if (!yt) yt = await Innertube.create({ client_type: 'ANDROID' });
-  return yt;
+let ytWeb = null;
+let ytAndroid = null;
+// La busqueda va con el cliente web (el de Android da 404 al buscar)
+// y la descarga con el cliente Android (el web marca los videos
+// como "unplayable").
+async function getSearchYT() {
+  if (!ytWeb) ytWeb = await Innertube.create();
+  return ytWeb;
+}
+async function getDownloadYT() {
+  if (!ytAndroid) ytAndroid = await Innertube.create({ client_type: 'ANDROID' });
+  return ytAndroid;
 }
 
 function cleanName(name) {
@@ -44,7 +50,7 @@ function pruneCache() {
 // [{ id, title, duration, thumbnail }] para probar el siguiente si
 // uno no se puede descargar.
 export async function searchSongs(query) {
-  const client = await getYT();
+  const client = await getSearchYT();
   const results = await client.search(query, { type: 'video' });
   return (results.videos || [])
     .filter((v) => v.id && v.duration?.seconds)
@@ -72,7 +78,7 @@ export async function downloadMp3(song) {
     throw new Error(`La cancion dura ${Math.round(song.duration / 60)} min y el limite es ${Math.round(MAX_SECONDS / 60)} min.`);
   }
 
-  const client = await getYT();
+  const client = await getDownloadYT();
   const stream = await client.download(song.id, {
     type: 'audio',
     quality: 'best',
