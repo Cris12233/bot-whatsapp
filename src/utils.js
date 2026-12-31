@@ -73,3 +73,15 @@ export async function qrImage(text) {
   if (!res.ok) throw new Error('No pude generar el QR.');
   return Buffer.from(await res.arrayBuffer());
 }
+
+// IA gratis sin llave (Pollinations)
+export async function askAI(question) {
+  const prompt =
+    'Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Pregunta: ' +
+    question.slice(0, 500);
+  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}`);
+  if (!res.ok) throw new Error('La IA no respondio, intenta de nuevo.');
+  const text = (await res.text()).trim();
+  if (!text) throw new Error('La IA no respondio, intenta de nuevo.');
+  return text.slice(0, 3500);
+}

@@ -4,7 +4,7 @@ import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from '
 import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
-import { weather, tts, qrImage } from './utils.js';
+import { weather, tts, qrImage, askAI } from './utils.js';
 
 const settings = loadSettings();
 export { settings as groupSettingsStore };
@@ -106,6 +106,7 @@ function menuText() {
     `│ ${p}clima <ciudad>`,
     `│ ${p}tts <texto> - Nota de voz`,
     `│ ${p}qr <texto o link>`,
+    `│ ${p}ia <pregunta> - Chat con IA`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -262,6 +263,21 @@ export const commands = {
       await sock.sendMessage(jid, { image, caption: text }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: err?.message || 'No pude generar el QR.' }, { quoted: msg });
+    }
+  },
+
+  ia: async ({ sock, msg, jid, args }) => {
+    const question = args.join(' ').trim();
+    if (!question) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}ia tu pregunta` }, { quoted: msg });
+      return;
+    }
+    try {
+      await sock.sendMessage(jid, { text: '🤖 Pensando...' }, { quoted: msg });
+      const answer = await askAI(question);
+      await sock.sendMessage(jid, { text: answer }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'La IA no respondio.' }, { quoted: msg });
     }
   },
 
