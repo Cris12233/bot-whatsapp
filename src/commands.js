@@ -108,6 +108,7 @@ function menuText() {
     '',
     '╭─「 🛠️ *UTILIDADES* 」',
     `│ ${p}clima <ciudad>`,
+    `│ ${p}calc <operacion> - Calculadora`,
     `│ ${p}tts <texto> - Nota de voz`,
     `│ ${p}qr <texto o link>`,
     `│ ${p}ia <pregunta> - Chat con IA`,
@@ -235,6 +236,30 @@ export const commands = {
   antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
   antidelete: async (ctx) => toggleSetting(ctx, 'antidelete', 'Anti-eliminar'),
+
+  calc: async ({ sock, msg, jid, args }) => {
+    const expr = args.join(' ').replace(/,/g, '.').replace(/x/gi, '*').replace(/÷/g, '/').trim();
+    if (!expr) {
+      await sock.sendMessage(jid, { text: 'Uso: .calc 15% de 200  |  .calc 45*3+10  |  .calc raiz 144' }, { quoted: msg });
+      return;
+    }
+    try {
+      let result;
+      const pct = expr.match(/^([\d.]+)\s*%\s*(?:de)?\s*([\d.]+)$/i);
+      const sqrt = expr.match(/^(?:raiz|sqrt)\s*([\d.]+)$/i);
+      if (pct) result = (parseFloat(pct[1]) / 100) * parseFloat(pct[2]);
+      else if (sqrt) result = Math.sqrt(parseFloat(sqrt[1]));
+      else {
+        if (!/^[\d\s.+\-*/()%^]+$/.test(expr)) throw new Error('Solo numeros y + - * / % ( ) ^');
+        result = Function(`"use strict"; return (${expr.replace(/\^/g, '**')})`)();
+      }
+      if (typeof result !== 'number' || !Number.isFinite(result)) throw new Error('No se pudo calcular.');
+      const pretty = Number.isInteger(result) ? result.toLocaleString('es-MX') : result.toLocaleString('es-MX', { maximumFractionDigits: 6 });
+      await sock.sendMessage(jid, { text: `🧮 ${expr} = *${pretty}*` }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude calcular eso. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
 
   setwelcome: async ({ sock, msg, jid, sender, isOwner }) => {
     if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
