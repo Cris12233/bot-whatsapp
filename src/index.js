@@ -255,12 +255,13 @@ async function start() {
   sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
     socketGroupCache.del(id);
     try {
-      if (!groupSettings(groupSettingsStore, id).welcome) return;
+      const gs = groupSettings(groupSettingsStore, id);
+      if (!gs.welcome && !gs.goodbye) return;
       for (const p of participants) {
         const jidP = typeof p === 'string' ? p : p.id;
         if (!jidP) continue;
         const name = jidP.split('@')[0];
-        if (action === 'add') {
+        if (action === 'add' && gs.welcome) {
           let groupName = 'el grupo';
           let desc = '';
           try {
@@ -287,8 +288,8 @@ async function start() {
             } catch {}
           }
           await sock.sendMessage(id, { image, caption, mentions: [jidP] });
-        } else if (action === 'remove') {
-          await sock.sendMessage(id, { text: `👋 @${name} salio del grupo.`, mentions: [jidP] });
+        } else if (action === 'remove' && (gs.goodbye || gs.welcome)) {
+          await sock.sendMessage(id, { text: `👋 *Despedida*\n\n@${name} salió del grupo. ¡Que le vaya bien! 🍀`, mentions: [jidP] });
         }
       }
     } catch (err) {
@@ -319,7 +320,9 @@ export function topActivity(jid) {
 function countActivity(jid, sender) {
   if (!isGroup(jid)) return;
   activity[jid] = activity[jid] || {};
-  activity[jid][sender] = (activity[jid][sender] || 0) + 1;
+  const prev = activity[jid][sender];
+  const count = (typeof prev === 'object' ? prev.count : prev || 0) + 1;
+  activity[jid][sender] = { count, last: Date.now() };
   activityDirty = true;
 }
 

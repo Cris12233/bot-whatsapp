@@ -5,7 +5,7 @@ import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from '
 import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
-import { weather, tts, qrImage, askAI, cityTime } from './utils.js';
+import { weather, tts, qrImage, askAI, cityTime, translate, news, toSticker } from './utils.js';
 
 const settings = loadSettings();
 let aiBusy = 0;
@@ -104,6 +104,9 @@ function menuText() {
     `│ 👋 ${p}welcome on/off - Bienvenidas`,
     `│ 🖼️ ${p}setwelcome - Foto de bienvenida`,
     `│ 🗑️ ${p}antidelete on/off`,
+    `│ 👋 ${p}despedida on/off`,
+    `│ 📜 ${p}reglas / ${p}setreglas`,
+    `│ 😴 ${p}inactivo - Los que menos hablan`,
     '╰────────────────',
     '',
     '╭─「 🛠️ *UTILIDADES* 」',
@@ -114,6 +117,9 @@ function menuText() {
     `│ 🔳 ${p}qr <texto o link>`,
     `│ 🤖 ${p}ia <pregunta> - Chat con IA`,
     `│ 🕐 ${p}hora <ciudad>`,
+    `│ 🌐 ${p}traducir <texto>`,
+    `│ 🖼️ ${p}sticker - Foto a sticker`,
+    `│ 📰 ${p}noticias - México`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -238,11 +244,12 @@ export const commands = {
   antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
   antidelete: async (ctx) => toggleSetting(ctx, 'antidelete', 'Anti-eliminar'),
+  despedida: async (ctx) => toggleSetting(ctx, 'goodbye', 'Despedida'),
 
   top: async ({ sock, msg, jid }) => {
     let activity = {};
     try { activity = JSON.parse(fs.readFileSync('activity.json', 'utf8')); } catch {}
-    const rows = Object.entries(activity[jid] || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const rows = Object.entries(activity[jid] || {}).map(([n,v])=>[n, typeof v==='object'?v.count:v]).sort((a,b)=>b[1]-a[1]).slice(0,10);
     if (!rows.length) {
       await sock.sendMessage(jid, { text: '🏆 *TOP DEL GRUPO*\n\nTodavía no hay actividad registrada. ¡A platicar! 💬' }, { quoted: msg });
       return;
@@ -349,6 +356,105 @@ export const commands = {
     if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
     try { fs.unlinkSync(`welcome-images/${jid.replace(/[^0-9]/g, '')}.jpg`); } catch {}
     await sock.sendMessage(jid, { text: 'Foto de bienvenida borrada. Se usara la foto de perfil de quien entre.' }, { quoted: msg });
+  },
+
+
+  inactivo: async ({ sock, msg, jid }) => {
+    let activity = {};
+    try { activity = JSON.parse(fs.readFileSync('activity.json', 'utf8')); } catch {}
+    const rows = Object.entries(activity[jid] || {})
+      .map(([num, v]) => [num, typeof v === 'object' ? v.last : 0])
+      .filter(([, last]) => last)
+      .sort((a, b) => a[1] - b[1])
+      .slice(0, 10);
+    if (!rows.length) {
+      await sock.sendMessage(jid, { text: '😴 *INACTIVOS*\n\nTodavía no tengo registro de actividad en este grupo.' }, { quoted: msg });
+      return;
+    }
+    const ago = (t) => {
+      const mins = Math.floor((Date.now() - t) / 60000);
+      if (mins < 60) return `hace ${mins} min`;
+      const h = Math.floor(mins / 60);
+      if (h < 24) return `hace ${h} h`;
+      return `hace ${Math.floor(h / 24)} días`;
+    };
+    const lines = [
+      '╭━━━〔 😴 *INACTIVOS* 〕━━━╮',
+      '┃  Los que menos hablan',
+      '╰━━━━━━━━━━━━━━━━━━━━╯',
+      '',
+      ...rows.map(([num, last], i) => `${i + 1}. @${num} — último mensaje ${ago(last)}`),
+    ];
+    await sock.sendMessage(jid, { text: lines.join('\n'), mentions: rows.map(([n]) => `${n}@s.whatsapp.net`) }, { quoted: msg });
+  },
+
+  traducir: async ({ sock, msg, jid, args }) => {
+    const langs = { ingles: 'en', espanol: 'es', portugues: 'pt', frances: 'fr', aleman: 'de', italiano: 'it', japones: 'ja', coreano: 'ko', chino: 'zh-CN' };
+    let to = 'en';
+    let words = [...args];
+    const first = (words[0] || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (langs[first]) { to = langs[first]; words = words.slice(1); }
+    const text = words.join(' ').trim();
+    if (!text) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}traducir <texto> (a inglés)\nO: ${config.prefix}traducir frances <texto>` }, { quoted: msg });
+      return;
+    }
+    try {
+      const out = await translate(text, to);
+      await sock.sendMessage(jid, { text: `🌐 *Traducción:*\n${out}` }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude traducir.' }, { quoted: msg });
+    }
+  },
+
+  reglas: async ({ sock, msg, jid }) => {
+    const rules = groupSettings(settings, jid).rules;
+    await sock.sendMessage(jid, {
+      text: rules ? `📜 *REGLAS DEL GRUPO*\n\n${rules}` : '📜 Este grupo todavía no tiene reglas guardadas.\nUn admin puede ponerlas con *.setreglas <texto>*',
+    }, { quoted: msg });
+  },
+
+  setreglas: async ({ sock, msg, jid, args, sender, isOwner }) => {
+    if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+    const text = args.join(' ').trim();
+    if (!text) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}setreglas <texto de las reglas>` }, { quoted: msg });
+      return;
+    }
+    groupSettings(settings, jid).rules = text.slice(0, 1500);
+    saveSettings(settings);
+    await sock.sendMessage(jid, { text: '✅ Reglas guardadas. Se ven con *.reglas*' }, { quoted: msg });
+  },
+
+  sticker: async ({ sock, msg, jid }) => {
+    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    const imageMsg = msg.message?.imageMessage || quoted?.imageMessage;
+    if (!imageMsg) {
+      await sock.sendMessage(jid, { text: '🖼️ Responde a una foto con *.sticker* o manda la foto con el texto *.sticker*' }, { quoted: msg });
+      return;
+    }
+    try {
+      const target = quoted ? { key: msg.key, message: quoted } : msg;
+      const buffer = await downloadMediaMessage(target, 'buffer', {});
+      const webp = await toSticker(buffer);
+      await sock.sendMessage(jid, { sticker: webp }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude hacer el sticker. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
+
+  noticias: async ({ sock, msg, jid }) => {
+    try {
+      const items = await news();
+      const lines = [
+        '╭━━━〔 📰 *NOTICIAS DE MÉXICO* 〕━━━╮',
+        '',
+        ...items.map((it, i) => `${i + 1}. *${it.title}*\n${it.link}`),
+      ];
+      await sock.sendMessage(jid, { text: lines.join('\n\n') }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude traer las noticias.' }, { quoted: msg });
+    }
   },
 
   clima: async ({ sock, msg, jid, args }) => {

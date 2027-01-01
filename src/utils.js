@@ -110,3 +110,54 @@ export async function cityTime(city) {
   });
   return `🕐 En ${place.name}${place.admin1 ? `, ${place.admin1}` : ''} es ${now}.`;
 }
+
+// .traducir: Google Translate publico sin llave
+export async function translate(text, to = 'en') {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${to}&dt=t&q=${encodeURIComponent(text.slice(0, 500))}`;
+  const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' } });
+
+  const data = await res.json().catch(() => null);
+  const out = (data?.[0] || []).map((s) => s?.[0] || '').join('');
+  if (out) return out;
+  // Respaldo: MyMemory (gratis sin llave)
+  const from = to === 'es' ? 'en' : 'es';
+  const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 500))}&langpair=${from}|${to}`);
+  const d2 = await r2.json().catch(() => null);
+  const out2 = d2?.responseData?.translatedText;
+  if (!out2) throw new Error('No pude traducir eso.');
+  return out2;
+}
+
+// .noticias: titulares de Mexico (Google News RSS, sin llave)
+export async function news() {
+  const res = await fetch('https://news.google.com/rss?hl=es-419&gl=MX&ceid=MX:es-419', {
+    headers: { 'user-agent': 'Mozilla/5.0' },
+  });
+  if (!res.ok) throw new Error('No pude traer las noticias ahorita.');
+  const xml = await res.text();
+  const items = [...xml.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>/g)]
+    .slice(0, 5)
+    .map((m) => ({
+      title: m[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim(),
+      link: m[2].replace(/<!\[CDATA\[|\]\]>/g, '').trim(),
+    }));
+  if (!items.length) throw new Error('No hay noticias ahorita.');
+  return items;
+}
+
+// .sticker: foto -> webp 512x512 con ffmpeg
+export function toSticker(buffer) {
+  return new Promise((resolve, reject) => {
+    const ff = spawn(ffmpegPath, [
+      '-i', 'pipe:0',
+      '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+      '-c:v', 'libwebp', '-lossless', '0', '-q:v', '80',
+      '-f', 'webp', 'pipe:1',
+    ]);
+    const chunks = [];
+    ff.stdout.on('data', (d) => chunks.push(d));
+    ff.on('error', reject);
+    ff.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error('No pude hacer el sticker.'))));
+    ff.stdin.end(buffer);
+  });
+}
