@@ -82,15 +82,47 @@ const aiCache = new Map();
 export async function askAI(question) {
   const key = question.trim().toLowerCase();
   if (aiCache.has(key)) return aiCache.get(key);
+  // Respuestas locales para lo basico (no dependen de APIs)
+  if (/eres el bot|quien eres|como te llamas/.test(key)) {
+    return 'Soy Nova Bot 🤖, el bot de WhatsApp de Cristian. Puedo poner música con .play, descargar videos, decir el clima y platicar. Escribe .menu para ver todo.';
+  }
+  const math = key.match(/(?:cuanto es|cuánto es)?\s*([\d\s+\-*/x×().,%]+)\??$/);
+  if (math && /[+\-*/x×]/.test(math[1])) {
+    try {
+      const expr = math[1].replace(/[x×]/g, '*').replace(/,/g, '.');
+      if (/^[\d\s+\-*/().%]+$/.test(expr)) {
+        const val = Function(`"use strict"; return (${expr})`)();
+        if (Number.isFinite(val)) return `🧮 ${math[1].trim()} = *${val.toLocaleString('es-MX')}*`;
+      }
+    } catch {}
+  }
   const now = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
   const prompt =
     `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Si preguntan la hora de otro estado o ciudad, calculala desde esa hora con su diferencia de zona horaria. Pregunta: ` +
     question.slice(0, 500);
-  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-fast`);
-  if (!res.ok) throw new Error('La IA no respondio, intenta de nuevo.');
-  const text = (await res.text()).trim();
-  if (!text) throw new Error('La IA no respondio, intenta de nuevo.');
-  const answer = text.slice(0, 3500);
+  let answer = '';
+  // Fuente 1: Pollinations, con un reintento
+  for (let i = 0; i < 2 && !answer; i++) {
+    try {
+      const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-fast`);
+      if (res.ok) answer = (await res.text()).trim();
+    } catch {}
+    if (!answer) await new Promise((r) => setTimeout(r, 1500));
+  }
+  // Fuente 2: LLM7 (gratis sin llave)
+  if (!answer) {
+    try {
+      const res = await fetch('https://api.llm7.io/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'default', messages: [{ role: 'user', content: prompt }] }),
+      });
+      const data = await res.json().catch(() => null);
+      answer = data?.choices?.[0]?.message?.content?.trim() || '';
+    } catch {}
+  }
+  if (!answer) throw new Error('La IA no respondio, intenta de nuevo en un momento.');
+  answer = answer.slice(0, 3500);
   if (aiCache.size > 50) aiCache.clear();
   aiCache.set(key, answer);
   return answer;
