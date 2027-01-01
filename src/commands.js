@@ -244,7 +244,7 @@ export const commands = {
       const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
       const from = new Date(Date.now() - 14 * 864e5);
       const to = new Date(Date.now() + 14 * 864e5);
-      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard?dates=${fmt(from)}-${fmt(to)}&limit=100`);
+      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard?dates=${fmt(from)}-${fmt(to)}&limit=100`, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', Accept: 'application/json' } });
       const data = await res.json();
       const events = data?.events || [];
       const lines = ['⚽ *Liga MX*', ''];
