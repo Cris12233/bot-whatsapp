@@ -191,16 +191,32 @@ export const commands = {
       try {
         // Metadatos tipo Spotify (portada, artista, album) sin llave;
         // el audio completo sale de la misma cadena del .play.
-        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=1&country=MX`);
-        const data = await res.json();
-        const track = data?.results?.[0];
-        if (!track) throw new Error('No encontre esa cancion.');
-        const title = `${track.artistName} - ${track.trackName}`;
-        const cover = track.artworkUrl100?.replace('100x100', '600x600');
-        await sock.sendMessage(jid, {
+        let title = query;
+        let cover = null;
+        let album = '';
+        try {
+          const dz = await (await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=1`)).json();
+          const t = dz?.data?.[0];
+          if (t) {
+            title = `${t.artist.name} - ${t.title}`;
+            cover = t.album?.cover_big || t.album?.cover_medium;
+            album = t.album?.title || '';
+          }
+        } catch {}
+        if (!cover) {
+          const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=1`);
+          const data = await res.json();
+          const track = data?.results?.[0];
+          if (track) {
+            title = `${track.artistName} - ${track.trackName}`;
+            cover = track.artworkUrl100?.replace('100x100', '600x600');
+            album = track.collectionName || '';
+          }
+        }
+        await sock.sendMessage(jid, cover ? {
           image: { url: cover },
-          caption: `🟢 *${title}*\n💿 ${track.collectionName || ''}\n⬇️ Descargando MP3...`,
-        }, { quoted: msg });
+          caption: `🟢 *${title}*${album ? `\n💿 ${album}` : ''}\n⬇️ Descargando MP3...`,
+        } : { text: `🟢 *${title}*\n⬇️ Descargando MP3...` }, { quoted: msg });
         const song = (await searchSongs(title))[0];
         if (!song) throw new Error('Encontre la cancion pero no pude bajar el audio.');
         const file = await downloadMp3(song);
