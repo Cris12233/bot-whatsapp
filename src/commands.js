@@ -83,6 +83,7 @@ function menuText() {
     '',
     '╭─「 🎵 *MUSICA* 」',
     `│ ${p}play <cancion>`,
+    `│ ${p}spotify <cancion> - MP3 con portada`,
     '│   Elige audio MP3 o video MP4',
     '╰────────────────',
     '',
