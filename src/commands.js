@@ -109,6 +109,7 @@ function menuText() {
     '╭─「 🛠️ *UTILIDADES* 」',
     `│ ${p}clima <ciudad>`,
     `│ ${p}calc <operacion> - Calculadora`,
+    `│ ${p}futbol - Liga MX: resultados y próximos`,
     `│ ${p}tts <texto> - Nota de voz`,
     `│ ${p}qr <texto o link>`,
     `│ ${p}ia <pregunta> - Chat con IA`,
@@ -236,6 +237,36 @@ export const commands = {
   antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
   antidelete: async (ctx) => toggleSetting(ctx, 'antidelete', 'Anti-eliminar'),
+
+  futbol: async ({ sock, msg, jid, args }) => {
+    try {
+      const q = args.join(' ').trim().toLowerCase();
+      // Liga MX en TheSportsDB (gratis, sin llave). 4350 = Liga MX.
+      const [last, next] = await Promise.all([
+        fetch('https://www.thesportsdb.com/api/v1/json/3/eventspastleague.php?id=4350').then((r) => r.json()).catch(() => null),
+        fetch('https://www.thesportsdb.com/api/v1/json/3/eventsnextleague.php?id=4350').then((r) => r.json()).catch(() => null),
+      ]);
+      const lines = ['⚽ *Liga MX*', ''];
+      const results = (last?.events || []).slice(0, 8);
+      if (results.length) {
+        lines.push('🏁 *Últimos resultados*');
+        for (const e of results) lines.push(`• ${e.strHomeTeam} ${e.intHomeScore ?? '-'} - ${e.intAwayScore ?? '-'} ${e.strAwayTeam}`);
+        lines.push('');
+      }
+      const upcoming = (next?.events || []).slice(0, 8);
+      if (upcoming.length) {
+        lines.push('📅 *Próximos partidos*');
+        for (const e of upcoming) {
+          const when = e.strTimestamp ? new Date(e.strTimestamp + 'Z').toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : e.dateEvent;
+          lines.push(`• ${e.strHomeTeam} vs ${e.strAwayTeam} — ${when}`);
+        }
+      }
+      if (!results.length && !upcoming.length) lines.push('No encontré partidos ahorita, intenta más tarde.');
+      await sock.sendMessage(jid, { text: lines.join('\n') }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude traer el fútbol. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
 
   calc: async ({ sock, msg, jid, args }) => {
     const expr = args.join(' ').replace(/,/g, '.').replace(/x/gi, '*').replace(/÷/g, '/').trim();
