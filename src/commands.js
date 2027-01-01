@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import { menuImageBase64 } from './menu-image.js';
 import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from './downloads.js';
 import {
@@ -101,6 +102,7 @@ function menuText() {
     `│ ${p}abrir / ${p}cerrar - Grupo`,
     `│ ${p}antilink on/off`,
     `│ ${p}welcome on/off - Bienvenidas`,
+    `│ ${p}setwelcome - Foto de bienvenida (responde a una foto)`,
     `│ ${p}antidelete on/off`,
     '╰────────────────',
     '',
@@ -233,6 +235,34 @@ export const commands = {
   antilink: async (ctx) => toggleSetting(ctx, 'antilink', 'Antilink'),
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
   antidelete: async (ctx) => toggleSetting(ctx, 'antidelete', 'Anti-eliminar'),
+
+  setwelcome: async ({ sock, msg, jid, sender, isOwner }) => {
+    if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    const imageMsg = msg.message?.imageMessage || quoted?.imageMessage;
+    if (!imageMsg) {
+      await sock.sendMessage(jid, { text: 'Responde a una foto con .setwelcome o manda la foto con el texto .setwelcome' }, { quoted: msg });
+      return;
+    }
+    try {
+      const target = quoted ? { key: msg.key, message: quoted } : msg;
+      const buffer = await downloadMediaMessage(target, 'buffer', {});
+      fs.mkdirSync('welcome-images', { recursive: true });
+      fs.writeFileSync(`welcome-images/${jid.replace(/[^0-9]/g, '')}.jpg`, buffer);
+      const s = groupSettings(settings, jid);
+      s.welcome = true;
+      saveSettings(settings);
+      await sock.sendMessage(jid, { text: '✅ Foto de bienvenida guardada para este grupo. La bienvenida quedó activada.' }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude guardar la foto. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
+
+  delwelcome: async ({ sock, msg, jid, sender, isOwner }) => {
+    if (!(await requireAdmin(sock, msg, jid, sender, isOwner))) return;
+    try { fs.unlinkSync(`welcome-images/${jid.replace(/[^0-9]/g, '')}.jpg`); } catch {}
+    await sock.sendMessage(jid, { text: 'Foto de bienvenida borrada. Se usara la foto de perfil de quien entre.' }, { quoted: msg });
+  },
 
   clima: async ({ sock, msg, jid, args }) => {
     const city = args.join(' ').trim() || 'Ciudad de Mexico';

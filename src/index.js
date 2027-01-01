@@ -277,10 +277,15 @@ async function start() {
             '🙏 Respeta las reglas del grupo y diviértete.',
           ].filter(Boolean).join('\n');
           let image = Buffer.from(menuImageBase64, 'base64');
-          try {
-            const pp = await sock.profilePictureUrl(jidP, 'image');
-            if (pp) image = { url: pp };
-          } catch {}
+          const customPath = `welcome-images/${id.replace(/[^0-9]/g, '')}.jpg`;
+          if (fs.existsSync(customPath)) {
+            image = fs.readFileSync(customPath);
+          } else {
+            try {
+              const pp = await sock.profilePictureUrl(jidP, 'image');
+              if (pp) image = { url: pp };
+            } catch {}
+          }
           await sock.sendMessage(id, { image, caption, mentions: [jidP] });
         } else if (action === 'remove') {
           await sock.sendMessage(id, { text: `👋 @${name} salio del grupo.`, mentions: [jidP] });
