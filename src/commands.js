@@ -122,6 +122,14 @@ function menuText() {
     `│ 📰 ${p}noticias - México`,
     `│ 💵 ${p}precio - Dólar y bitcoin`,
     `│ 📊 ${p}encuesta - Votaciones`,
+    '',
+    '╭─「 🎮 *JUEGOS* 」',
+    `│ 🎲 ${p}dado / ${p}moneda`,
+    `│ ✂️ ${p}ppt piedra|papel|tijera`,
+    `│ 🔢 ${p}adivina - Número del 1 al 100`,
+    `│ 💘 ${p}ship @usuario @usuario`,
+    `│ 🤫 ${p}verdad / ${p}reto`,
+    '╰────────────────',
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -485,6 +493,94 @@ export const commands = {
     } catch (err) {
       await sock.sendMessage(jid, { text: `No pude crear la encuesta. ${err?.message || ''}`.trim() }, { quoted: msg });
     }
+  },
+
+
+  dado: async ({ sock, msg, jid }) => {
+    const n = 1 + Math.floor(Math.random() * 6);
+    const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+    await sock.sendMessage(jid, { text: `🎲 Salió *${n}* ${faces[n - 1]}` }, { quoted: msg });
+  },
+
+  moneda: async ({ sock, msg, jid }) => {
+    await sock.sendMessage(jid, { text: Math.random() < 0.5 ? '🪙 *Cara*' : '🪙 *Cruz*' }, { quoted: msg });
+  },
+
+  ppt: async ({ sock, msg, jid, args }) => {
+    const opts = ['piedra', 'papel', 'tijera'];
+    const icons = { piedra: '🪨', papel: '📄', tijera: '✂️' };
+    const mine = (args[0] || '').toLowerCase();
+    if (!opts.includes(mine)) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}ppt piedra | papel | tijera` }, { quoted: msg });
+      return;
+    }
+    const bot = opts[Math.floor(Math.random() * 3)];
+    const win = (mine === 'piedra' && bot === 'tijera') || (mine === 'papel' && bot === 'piedra') || (mine === 'tijera' && bot === 'papel');
+    const result = mine === bot ? '🤝 ¡Empate!' : win ? '🎉 ¡Ganaste!' : '😎 Gané yo';
+    await sock.sendMessage(jid, {
+      text: `${icons[mine]} Tú: *${mine}*\n${icons[bot]} Nova Bot: *${bot}*\n\n${result}`,
+    }, { quoted: msg });
+  },
+
+  adivina: async ({ sock, msg, jid, args, sender }) => {
+    const key = `${jid}|${sender}`;
+    globalThis.__guess = globalThis.__guess || new Map();
+    const games = globalThis.__guess;
+    const guess = parseInt(args[0], 10);
+    if (!games.has(key)) {
+      games.set(key, { n: 1 + Math.floor(Math.random() * 100), tries: 0 });
+      await sock.sendMessage(jid, { text: '🔢 Pensé un número del *1 al 100*. Adivina con *.adivina <número>*' }, { quoted: msg });
+      return;
+    }
+    if (!Number.isInteger(guess)) {
+      await sock.sendMessage(jid, { text: 'Dime un número: *.adivina 50*' }, { quoted: msg });
+      return;
+    }
+    const g = games.get(key);
+    g.tries += 1;
+    if (guess === g.n) {
+      games.delete(key);
+      await sock.sendMessage(jid, { text: `🎉 ¡Correcto! Era el *${g.n}*. Lo lograste en ${g.tries} intento(s).` }, { quoted: msg });
+    } else {
+      await sock.sendMessage(jid, { text: guess < g.n ? '⬆️ Más alto...' : '⬇️ Más bajo...' }, { quoted: msg });
+    }
+  },
+
+  ship: async ({ sock, msg, jid, args }) => {
+    const text = args.join(' ').trim();
+    if (!text) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}ship @usuario @usuario` }, { quoted: msg });
+      return;
+    }
+    const pct = Math.floor(Math.random() * 101);
+    const bar = '❤️'.repeat(Math.round(pct / 10)) + '🖤'.repeat(10 - Math.round(pct / 10));
+    await sock.sendMessage(jid, { text: `💘 *Compatibilidad*\n${text}\n\n${bar} *${pct}%*` }, { quoted: msg });
+  },
+
+  verdad: async ({ sock, msg, jid }) => {
+    const qs = [
+      '¿Cuál es tu mayor vergüenza?',
+      '¿A quién stalkeas en redes?',
+      '¿Cuál fue tu peor cita?',
+      '¿Qué es lo más raro que has comido?',
+      '¿Cuál es tu crush secreto del grupo?',
+      '¿Qué mentira dices seguido?',
+      '¿Cuál es tu talento oculto?',
+      '¿Qué harías con un millón de pesos?',
+    ];
+    await sock.sendMessage(jid, { text: `🤫 *Verdad:* ${qs[Math.floor(Math.random() * qs.length)]}` }, { quoted: msg });
+  },
+
+  reto: async ({ sock, msg, jid }) => {
+    const qs = [
+      'Manda una nota de voz cantando tu canción favorita 🎤',
+      'Cambia tu foto de perfil por una graciosa por 1 hora 😂',
+      'Escribe tu último mensaje al revés 🔄',
+      'Manda un sticker que te represente hoy 🖼️',
+      'Di un trabalenguas en nota de voz 👅',
+      'Cuenta un chiste malo en el grupo 🤡',
+    ];
+    await sock.sendMessage(jid, { text: `🔥 *Reto:* ${qs[Math.floor(Math.random() * qs.length)]}` }, { quoted: msg });
   },
 
   clima: async ({ sock, msg, jid, args }) => {
