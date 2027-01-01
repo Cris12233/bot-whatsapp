@@ -79,15 +79,15 @@ export async function qrImage(text) {
 // pregunta repetida = respuesta al instante sin llamar la API.
 const aiCache = new Map();
 
-// Memoria de conversacion por usuario+chat (ultimos 6 mensajes, en RAM)
+// Memoria de conversacion por usuario+chat (ultimos 20 mensajes, en RAM)
 const chatMemory = new Map();
 export function rememberChat(key, role, text) {
   if (!key) return;
   const list = chatMemory.get(key) || [];
   list.push(`${role}: ${String(text).slice(0, 300)}`);
-  while (list.length > 6) list.shift();
+  while (list.length > 20) list.shift();
   chatMemory.set(key, list);
-  if (chatMemory.size > 200) chatMemory.delete(chatMemory.keys().next().value);
+  if (chatMemory.size > 500) chatMemory.delete(chatMemory.keys().next().value);
 }
 
 export async function askAI(question, memoryKey = '') {
