@@ -12,6 +12,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { commands, handleReply, handleNatural, groupSettingsStore } from './commands.js';
 import { groupSettings, isGroup, LINK_RE, cachedMetadata, socketGroupCache } from './groups.js';
+import { menuImageBase64 } from './menu-image.js';
 
 const logger = pino({ level: 'silent' });
 
@@ -260,10 +261,27 @@ async function start() {
         if (!jidP) continue;
         const name = jidP.split('@')[0];
         if (action === 'add') {
-          await sock.sendMessage(id, {
-            text: `👋 Bienvenido/a @${name} al grupo. Escribe .menu para ver lo que puedo hacer.`,
-            mentions: [jidP],
-          });
+          let groupName = 'el grupo';
+          let desc = '';
+          try {
+            const meta = await cachedMetadata(sock, id);
+            groupName = meta.subject || groupName;
+            desc = (meta.desc || '').slice(0, 300);
+          } catch {}
+          const caption = [
+            `🎉 *¡Bienvenido/a @${name}!*`,
+            `👥 Grupo: *${groupName}*`,
+            desc ? `\n📜 ${desc}` : '',
+            '',
+            '🎧 Soy *Nova Bot*. Escribe *.menu* para ver todo lo que puedo hacer: música, descargas, IA y más.',
+            '🙏 Respeta las reglas del grupo y diviértete.',
+          ].filter(Boolean).join('\n');
+          let image = Buffer.from(menuImageBase64, 'base64');
+          try {
+            const pp = await sock.profilePictureUrl(jidP, 'image');
+            if (pp) image = { url: pp };
+          } catch {}
+          await sock.sendMessage(id, { image, caption, mentions: [jidP] });
         } else if (action === 'remove') {
           await sock.sendMessage(id, { text: `👋 @${name} salio del grupo.`, mentions: [jidP] });
         }
