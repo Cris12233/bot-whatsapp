@@ -241,40 +241,21 @@ export const commands = {
   futbol: async ({ sock, msg, jid }) => {
     try {
       const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', Accept: 'application/json' };
-      const now = new Date();
-      const season = now.getMonth() >= 6 ? `${now.getFullYear()}-${now.getFullYear() + 1}` : `${now.getFullYear() - 1}-${now.getFullYear()}`;
-      let events = [];
-      // Fuente 1: TheSportsDB temporada completa
-      try {
-        const r = await fetch(`https://www.thesportsdb.com/api/v1/json/3/eventsseason.php?id=4350&s=${season}`, { headers });
-        const d = await r.json();
-        events = (d?.events || []).map((e) => ({
-          home: e.strHomeTeam, away: e.strAwayTeam,
-          hs: e.intHomeScore, as: e.intAwayScore,
-          date: e.strTimestamp ? e.strTimestamp + 'Z' : e.dateEvent,
-          done: e.intHomeScore !== null && e.intHomeScore !== undefined,
-        }));
-      } catch {}
-      // Fuente 2: ESPN
-      if (!events.length) {
-        const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
-        const from = new Date(Date.now() - 21 * 864e5);
-        const to = new Date(Date.now() + 21 * 864e5);
-        const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard?dates=${fmt(from)}-${fmt(to)}&limit=100`, { headers });
-        const text = await r.text();
-        const d = JSON.parse(text);
-        events = (d?.events || []).map((e) => {
-          const cs = e.competitions?.[0]?.competitors || [];
-          const h = cs.find((t) => t.homeAway === 'home');
-          const a = cs.find((t) => t.homeAway === 'away');
-          return {
-            home: h?.team?.shortDisplayName || h?.team?.displayName,
-            away: a?.team?.shortDisplayName || a?.team?.displayName,
-            hs: h?.score, as: a?.score, date: e.date,
-            done: !!e.status?.type?.completed,
-          };
-        });
-      }
+      const iso = (d) => d.toISOString().slice(0, 10);
+      const from = iso(new Date(Date.now() - 21 * 864e5));
+      const to = iso(new Date(Date.now() + 21 * 864e5));
+      const r = await fetch(`https://api.statpad.dev/v1/ligamx/games?from=${from}&to=${to}`, { headers });
+      const d = await r.json();
+      const games = d?.games || d?.data || (Array.isArray(d) ? d : []);
+      const name = (t) => t?.name || t?.short_name || t?.abbreviation || t || '';
+      const events = games.map((g) => ({
+        home: name(g.home_team || g.home),
+        away: name(g.away_team || g.away),
+        hs: g.home_score ?? g.score?.home,
+        as: g.away_score ?? g.score?.away,
+        date: g.start_time || g.starts_at || g.date,
+        done: /final|complete|finished/i.test(g.status || ''),
+      })).filter((e) => e.home && e.away);
       const lines = ['⚽ *Liga MX*', ''];
       const done = events.filter((e) => e.done);
       const upcoming = events.filter((e) => !e.done);
@@ -286,8 +267,8 @@ export const commands = {
       if (upcoming.length) {
         lines.push('📅 *Próximos partidos*');
         for (const e of upcoming.slice(0, 9)) {
-          const when = new Date(e.date).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-          lines.push(`• ${e.home} vs ${e.away} — ${when}`);
+          const when = e.date ? new Date(e.date).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+          lines.push(`• ${e.home} vs ${e.away}${when ? ` — ${when}` : ''}`);
         }
       }
       if (!done.length && !upcoming.length) lines.push('No hay partidos ahorita. El Clausura arranca el 8 de enero.');
