@@ -304,6 +304,25 @@ async function start() {
   });
 }
 
+// Contador de actividad para .top (mensajes por usuario y grupo)
+let activity = {};
+try { activity = JSON.parse(fs.readFileSync('activity.json', 'utf8')); } catch {}
+let activityDirty = false;
+setInterval(() => {
+  if (!activityDirty) return;
+  activityDirty = false;
+  fs.writeFile('activity.json', JSON.stringify(activity), () => {});
+}, 60_000);
+export function topActivity(jid) {
+  return Object.entries(activity[jid] || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+}
+function countActivity(jid, sender) {
+  if (!isGroup(jid)) return;
+  activity[jid] = activity[jid] || {};
+  activity[jid][sender] = (activity[jid][sender] || 0) + 1;
+  activityDirty = true;
+}
+
 async function handleMessage(sock, msg) {
       try {
         if (!msg.message || msg.key.fromMe) return;
@@ -331,6 +350,7 @@ async function handleMessage(sock, msg) {
           }
         }
         const sender0 = (msg.key.participant || jid).split('@')[0].split(':')[0];
+        countActivity(jid, sender0);
         if (!text.startsWith(config.prefix)) {
           // Respuesta a la eleccion audio/video del .play (1 o 2)
           const replied = await handleReply({ sock, msg, jid, sender: sender0, text });
