@@ -238,34 +238,36 @@ export const commands = {
   welcome: async (ctx) => toggleSetting(ctx, 'welcome', 'Bienvenidas'),
   antidelete: async (ctx) => toggleSetting(ctx, 'antidelete', 'Anti-eliminar'),
 
-  futbol: async ({ sock, msg, jid, args }) => {
+  futbol: async ({ sock, msg, jid }) => {
     try {
-      const q = args.join(' ').trim().toLowerCase();
-      // Liga MX en TheSportsDB (gratis, sin llave). 4350 = Liga MX.
-      const now = new Date();
-      const season = now.getMonth() >= 6 ? `${now.getFullYear()}-${now.getFullYear() + 1}` : `${now.getFullYear() - 1}-${now.getFullYear()}`;
-      const data = await fetch(`https://www.thesportsdb.com/api/v1/json/3/eventsseason.php?id=4350&s=${season}`).then((r) => r.json()).catch(() => null);
-      const all = data?.events || [];
-      const played = all.filter((e) => e.intHomeScore !== null && e.intHomeScore !== undefined);
-      const upcomingAll = all.filter((e) => e.intHomeScore === null || e.intHomeScore === undefined);
-      const last = { events: played.slice(-8).reverse() };
-      const next = { events: upcomingAll.slice(0, 8) };
+      // ESPN publico, Liga MX = mex.1. Rango: ultimos 14 dias y proximos 14.
+      const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
+      const from = new Date(Date.now() - 14 * 864e5);
+      const to = new Date(Date.now() + 14 * 864e5);
+      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard?dates=${fmt(from)}-${fmt(to)}&limit=100`);
+      const data = await res.json();
+      const events = data?.events || [];
       const lines = ['⚽ *Liga MX*', ''];
-      const results = (last?.events || []).slice(0, 8);
-      if (results.length) {
+      const done = events.filter((e) => e.status?.type?.completed);
+      const upcoming = events.filter((e) => !e.status?.type?.completed);
+      const team = (e, side) => e.competitions?.[0]?.competitors?.find((t) => t.homeAway === side);
+      if (done.length) {
         lines.push('🏁 *Últimos resultados*');
-        for (const e of results) lines.push(`• ${e.strHomeTeam} ${e.intHomeScore ?? '-'} - ${e.intAwayScore ?? '-'} ${e.strAwayTeam}`);
+        for (const e of done.slice(-8)) {
+          const h = team(e, 'home'); const a = team(e, 'away');
+          lines.push(`• ${h?.team?.shortDisplayName || h?.team?.displayName} ${h?.score ?? '-'} - ${a?.score ?? '-'} ${a?.team?.shortDisplayName || a?.team?.displayName}`);
+        }
         lines.push('');
       }
-      const upcoming = (next?.events || []).slice(0, 8);
       if (upcoming.length) {
         lines.push('📅 *Próximos partidos*');
-        for (const e of upcoming) {
-          const when = e.strTimestamp ? new Date(e.strTimestamp + 'Z').toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : e.dateEvent;
-          lines.push(`• ${e.strHomeTeam} vs ${e.strAwayTeam} — ${when}`);
+        for (const e of upcoming.slice(0, 9)) {
+          const h = team(e, 'home'); const a = team(e, 'away');
+          const when = new Date(e.date).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+          lines.push(`• ${h?.team?.shortDisplayName || h?.team?.displayName} vs ${a?.team?.shortDisplayName || a?.team?.displayName} — ${when}`);
         }
       }
-      if (!results.length && !upcoming.length) lines.push('No encontré partidos ahorita, intenta más tarde.');
+      if (!done.length && !upcoming.length) lines.push('No hay partidos en estas dos semanas. El torneo arranca pronto.');
       await sock.sendMessage(jid, { text: lines.join('\n') }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: `No pude traer el fútbol. ${err?.message || ''}`.trim() }, { quoted: msg });
