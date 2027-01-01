@@ -79,9 +79,20 @@ export async function qrImage(text) {
 // pregunta repetida = respuesta al instante sin llamar la API.
 const aiCache = new Map();
 
-export async function askAI(question) {
+// Memoria de conversacion por usuario+chat (ultimos 6 mensajes, en RAM)
+const chatMemory = new Map();
+export function rememberChat(key, role, text) {
+  if (!key) return;
+  const list = chatMemory.get(key) || [];
+  list.push(`${role}: ${String(text).slice(0, 300)}`);
+  while (list.length > 6) list.shift();
+  chatMemory.set(key, list);
+  if (chatMemory.size > 200) chatMemory.delete(chatMemory.keys().next().value);
+}
+
+export async function askAI(question, memoryKey = '') {
   const key = question.trim().toLowerCase();
-  if (aiCache.has(key)) return aiCache.get(key);
+  if (!memoryKey && aiCache.has(key)) return aiCache.get(key);
   // Respuestas locales para lo basico (no dependen de APIs)
   if (/eres el bot|quien eres|como te llamas/.test(key)) {
     return 'Soy Nova Bot 🤖, el bot de WhatsApp de Cristian. Puedo poner música con .play, descargar videos, decir el clima y platicar. Escribe .menu para ver todo.';
@@ -97,8 +108,11 @@ export async function askAI(question) {
     } catch {}
   }
   const now = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
+  const history = memoryKey ? (chatMemory.get(memoryKey) || []).join('\n') : '';
   const prompt =
-    `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Si preguntan la hora de otro estado o ciudad, calculala desde esa hora con su diferencia de zona horaria. Pregunta: ` +
+    `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Si preguntan la hora de otro estado o ciudad, calculala desde esa hora con su diferencia de zona horaria.` +
+    (history ? ` Conversacion anterior con esta persona:\n${history}\n` : ' ') +
+    `Pregunta: ` +
     question.slice(0, 500);
   let answer = '';
   // Fuente 1: Pollinations, con un reintento
@@ -123,6 +137,8 @@ export async function askAI(question) {
   }
   if (!answer) throw new Error('La IA no respondio, intenta de nuevo en un momento.');
   answer = answer.slice(0, 3500);
+  rememberChat(memoryKey, 'Usuario', question);
+  rememberChat(memoryKey, 'Nova Bot', answer);
   if (aiCache.size > 50) aiCache.clear();
   aiCache.set(key, answer);
   return answer;

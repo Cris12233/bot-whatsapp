@@ -631,7 +631,7 @@ export const commands = {
     }
   },
 
-  ia: async ({ sock, msg, jid, args }) => {
+  ia: async ({ sock, msg, jid, args, sender }) => {
     const question = args.join(' ').trim();
     if (!question) {
       await sock.sendMessage(jid, { text: `Uso: ${config.prefix}ia tu pregunta` }, { quoted: msg });
@@ -643,7 +643,7 @@ export const commands = {
     }
     aiBusy++;
     try {
-      const answer = await askAI(question);
+      const answer = await askAI(question, `${jid}|${sender || ''}`);
       await sock.sendMessage(jid, { text: answer }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: err?.message || 'La IA no respondio.' }, { quoted: msg });
