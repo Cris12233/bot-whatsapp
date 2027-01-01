@@ -24,7 +24,7 @@ function rememberMessage(msg) {
   if (!recentMessages.has(jid)) recentMessages.set(jid, new Map());
   const store = recentMessages.get(jid);
   store.set(msg.key.id, msg);
-  if (store.size > 100) store.delete(store.keys().next().value);
+  if (store.size > 30) store.delete(store.keys().next().value);
 }
 
 async function handleRevoke(sock, msg) {
@@ -60,7 +60,7 @@ function tooFast(sender) {
   const now = Date.now();
   if (now - (lastCommandAt.get(sender) || 0) < 3000) return true;
   lastCommandAt.set(sender, now);
-  if (lastCommandAt.size > 5000) lastCommandAt.clear();
+  if (lastCommandAt.size > 1000) lastCommandAt.clear();
   return false;
 }
 

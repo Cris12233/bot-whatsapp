@@ -91,7 +91,7 @@ export async function askAI(question) {
   const text = (await res.text()).trim();
   if (!text) throw new Error('La IA no respondio, intenta de nuevo.');
   const answer = text.slice(0, 3500);
-  if (aiCache.size > 200) aiCache.clear();
+  if (aiCache.size > 50) aiCache.clear();
   aiCache.set(key, answer);
   return answer;
 }

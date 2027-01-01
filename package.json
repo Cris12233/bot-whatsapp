@@ -14,7 +14,7 @@
   "main": "src/index.js",
   "name": "bot-whatsapp",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node --max-old-space-size=768 --optimize-for-size src/index.js"
   },
   "type": "module",
   "version": "0.2.0"

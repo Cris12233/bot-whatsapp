@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises';
 
 const CACHE_DIR = process.env.CACHE_DIR || 'cache';
 const MAX_SECONDS = Number(process.env.MAX_SONG_SECONDS || 600);
-const CACHE_MAX_MB = Number(process.env.CACHE_MAX_MB || 100);
+const CACHE_MAX_MB = Number(process.env.CACHE_MAX_MB || 50);
 
 const yt = new Ytdl();
 
