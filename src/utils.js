@@ -161,3 +161,20 @@ export function toSticker(buffer) {
     ff.stdin.end(buffer);
   });
 }
+
+// .precio: dolar y bitcoin (APIs gratis sin llave)
+export async function prices() {
+  const [fx, btc] = await Promise.all([
+    fetch('https://open.er-api.com/v6/latest/USD').then((r) => r.json()).catch(() => null),
+    fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=mxn,usd').then((r) => r.json()).catch(() => null),
+  ]);
+  const mxn = fx?.rates?.MXN;
+  const lines = ['╭━━━〔 💵 *PRECIOS* 〕━━━╮', ''];
+  if (mxn) lines.push(`💵 *Dólar:* $${mxn.toFixed(2)} MXN`);
+  if (btc?.bitcoin) {
+    lines.push(`₿ *Bitcoin:* $${Number(btc.bitcoin.mxn).toLocaleString('es-MX')} MXN`);
+    lines.push(`   ($${Number(btc.bitcoin.usd).toLocaleString('en-US')} USD)`);
+  }
+  if (lines.length === 2) throw new Error('No pude traer los precios ahorita.');
+  return lines.join('\n');
+}

@@ -5,7 +5,7 @@ import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from '
 import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
-import { weather, tts, qrImage, askAI, cityTime, translate, news, toSticker } from './utils.js';
+import { weather, tts, qrImage, askAI, cityTime, translate, news, toSticker, prices } from './utils.js';
 
 const settings = loadSettings();
 let aiBusy = 0;
@@ -120,6 +120,8 @@ function menuText() {
     `│ 🌐 ${p}traducir <texto>`,
     `│ 🖼️ ${p}sticker - Foto a sticker`,
     `│ 📰 ${p}noticias - México`,
+    `│ 💵 ${p}precio - Dólar y bitcoin`,
+    `│ 📊 ${p}encuesta - Votaciones`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -454,6 +456,34 @@ export const commands = {
       await sock.sendMessage(jid, { text: lines.join('\n\n') }, { quoted: msg });
     } catch (err) {
       await sock.sendMessage(jid, { text: err?.message || 'No pude traer las noticias.' }, { quoted: msg });
+    }
+  },
+
+
+  precio: async ({ sock, msg, jid }) => {
+    try {
+      await sock.sendMessage(jid, { text: await prices() }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: err?.message || 'No pude traer los precios.' }, { quoted: msg });
+    }
+  },
+
+  encuesta: async ({ sock, msg, jid, args }) => {
+    const raw = args.join(' ').trim();
+    const parts = raw.split('|').map((s) => s.trim()).filter(Boolean);
+    if (parts.length < 3) {
+      await sock.sendMessage(jid, {
+        text: `Uso: ${config.prefix}encuesta <pregunta> | <opcion 1> | <opcion 2>\nEjemplo: ${config.prefix}encuesta ¿Pizza o tacos? | Pizza | Tacos`,
+      }, { quoted: msg });
+      return;
+    }
+    const [name, ...values] = parts;
+    try {
+      await sock.sendMessage(jid, {
+        poll: { name: name.slice(0, 100), values: values.slice(0, 12).map((v) => v.slice(0, 100)), selectableCount: 1 },
+      }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude crear la encuesta. ${err?.message || ''}`.trim() }, { quoted: msg });
     }
   },
 
