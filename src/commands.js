@@ -180,6 +180,42 @@ export const commands = {
       await sock.sendMessage(jid, { text: `No pude buscar eso. ${err?.message || ''}`.trim() }, { quoted: msg });
     }
   },
+  spotify: async ({ sock, msg, jid, args }) => {
+    const query = args.join(' ').trim();
+    if (!query) {
+      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}spotify nombre de la cancion` }, { quoted: msg });
+      return;
+    }
+    const { run } = enqueue(async () => {
+      try {
+        // Metadatos tipo Spotify (portada, artista, album) sin llave;
+        // el audio completo sale de la misma cadena del .play.
+        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=1&country=MX`);
+        const data = await res.json();
+        const track = data?.results?.[0];
+        if (!track) throw new Error('No encontre esa cancion.');
+        const title = `${track.artistName} - ${track.trackName}`;
+        const cover = track.artworkUrl100?.replace('100x100', '600x600');
+        await sock.sendMessage(jid, {
+          image: { url: cover },
+          caption: `🟢 *${title}*\n💿 ${track.collectionName || ''}\n⬇️ Descargando MP3...`,
+        }, { quoted: msg });
+        const song = (await searchSongs(title))[0];
+        if (!song) throw new Error('Encontre la cancion pero no pude bajar el audio.');
+        const file = await downloadMp3(song);
+        await sock.sendMessage(jid, {
+          document: fs.readFileSync(file),
+          mimetype: 'audio/mpeg',
+          fileName: `${cleanName(title)}.mp3`,
+          caption: title,
+        }, { quoted: msg });
+      } catch (err) {
+        await sock.sendMessage(jid, { text: `No pude con esa cancion. ${err?.message || ''}`.trim() }, { quoted: msg });
+      }
+    });
+    await run;
+  },
+
   video: async ({ sock, msg, jid, args }) => {
     const query = args.join(' ').trim();
     if (!query) {
