@@ -43,10 +43,18 @@ export async function handleReply({ sock, msg, jid, sender, text }) {
   if (!wantsAudio && !wantsVideo) return false;
   pendingChoices.delete(key);
   const { song } = pending;
-  const { run } = enqueue(async () => {
+  const { run, position } = enqueue(async () => {
     try {
+      await sock.sendMessage(jid, {
+        text: position > 1
+          ? `⏳ Hay ${position - 1} descarga(s) antes que la tuya. En cuanto acabe, descargo *${song.title}*...`
+          : wantsAudio
+            ? `⬇️ Descargando audio MP3: *${song.title}*...`
+            : `⬇️ Descargando video MP4: *${song.title}*...`,
+      }, { quoted: msg });
       if (wantsAudio) {
         const file = await downloadMp3(song);
+        await sock.sendMessage(jid, { text: '📤 ¡Listo! Enviando tu audio...' }, { quoted: msg });
         await sock.sendMessage(jid, {
           document: fs.readFileSync(file),
           mimetype: 'audio/mpeg',
@@ -55,6 +63,7 @@ export async function handleReply({ sock, msg, jid, sender, text }) {
         }, { quoted: msg });
       } else {
         const file = await downloadVideo(song);
+        await sock.sendMessage(jid, { text: '📤 ¡Listo! Enviando tu video...' }, { quoted: msg });
         await sock.sendMessage(jid, { video: fs.readFileSync(file), caption: song.title, seconds: song.duration || undefined }, { quoted: msg });
       }
     } catch (err) {
@@ -215,7 +224,9 @@ export const commands = {
           ? { id, title: 'Video', duration: 0 }
           : (await searchSongs(query))[0];
         if (!song) throw new Error('No encontre ese video.');
+        await sock.sendMessage(jid, { text: `⬇️ Descargando video: *${song.title}*...` }, { quoted: msg });
         const file = await downloadVideo(song);
+        await sock.sendMessage(jid, { text: '📤 ¡Listo! Enviando tu video...' }, { quoted: msg });
         await sock.sendMessage(
           jid,
           { video: fs.readFileSync(file), caption: song.title, seconds: song.duration || undefined },
@@ -660,11 +671,12 @@ async function socialCommand({ sock, msg, jid, args }, kind) {
   }
   const { run } = enqueue(async () => {
     try {
-      await sock.sendMessage(jid, { text: 'Descargando...' }, { quoted: msg });
+      await sock.sendMessage(jid, { text: '⬇️ Descargando, espera un momento...' }, { quoted: msg });
       const { buffer, title, type } =
         kind === 'tiktok' ? await downloadTikTok(url)
         : kind === 'twitter' ? await downloadTwitter(url)
         : await downloadSocial(url, kind);
+      await sock.sendMessage(jid, { text: '📤 ¡Listo! Enviando...' }, { quoted: msg });
       await sock.sendMessage(
         jid,
         type === 'video' ? { video: buffer, caption: title } : { image: buffer, caption: title },
