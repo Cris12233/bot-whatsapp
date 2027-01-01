@@ -751,7 +751,16 @@ async function toggleSetting({ sock, msg, jid, args, sender, isOwner }, key, lab
 export async function handleNatural(ctx) {
   const { sock, msg, jid, sender, text } = ctx;
   const group = jid.endsWith('@g.us');
-  const addressed = /^\s*(nova|bot)\b/i.test(text);
+  // En grupos responde si le hablan por su nombre, si responden a un
+  // mensaje suyo, si lo mencionan o si saludan.
+  const ctxInfo = msg.message?.extendedTextMessage?.contextInfo;
+  const botIds = [sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => x.split('@')[0].split(':')[0]);
+  const quotedBot = ctxInfo?.participant
+    ? botIds.includes(ctxInfo.participant.split('@')[0].split(':')[0])
+    : false;
+  const mentioned = (ctxInfo?.mentionedJid || []).some((j) => botIds.includes(j.split('@')[0].split(':')[0]));
+  const greeting = /^\s*(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que onda|saludos)\b/i.test(text);
+  const addressed = /\b(nova|bot)\b/i.test(text) || quotedBot || mentioned || greeting;
   if (group && !addressed) return false;
   const clean = text.replace(/^\s*(nova|bot)[,:\s]*/i, '').trim();
   if (!clean) return false;
