@@ -242,10 +242,14 @@ export const commands = {
     try {
       const q = args.join(' ').trim().toLowerCase();
       // Liga MX en TheSportsDB (gratis, sin llave). 4350 = Liga MX.
-      const [last, next] = await Promise.all([
-        fetch('https://www.thesportsdb.com/api/v1/json/3/eventspastleague.php?id=4350').then((r) => r.json()).catch(() => null),
-        fetch('https://www.thesportsdb.com/api/v1/json/3/eventsnextleague.php?id=4350').then((r) => r.json()).catch(() => null),
-      ]);
+      const now = new Date();
+      const season = now.getMonth() >= 6 ? `${now.getFullYear()}-${now.getFullYear() + 1}` : `${now.getFullYear() - 1}-${now.getFullYear()}`;
+      const data = await fetch(`https://www.thesportsdb.com/api/v1/json/3/eventsseason.php?id=4350&s=${season}`).then((r) => r.json()).catch(() => null);
+      const all = data?.events || [];
+      const played = all.filter((e) => e.intHomeScore !== null && e.intHomeScore !== undefined);
+      const upcomingAll = all.filter((e) => e.intHomeScore === null || e.intHomeScore === undefined);
+      const last = { events: played.slice(-8).reverse() };
+      const next = { events: upcomingAll.slice(0, 8) };
       const lines = ['⚽ *Liga MX*', ''];
       const results = (last?.events || []).slice(0, 8);
       if (results.length) {
@@ -269,7 +273,7 @@ export const commands = {
   },
 
   calc: async ({ sock, msg, jid, args }) => {
-    const expr = args.join(' ').replace(/,/g, '.').replace(/x/gi, '*').replace(/÷/g, '/').trim();
+    const expr = args.join(' ').replace(/,/g, '.').replace(/[x×]/gi, '*').replace(/÷/g, '/').trim();
     if (!expr) {
       await sock.sendMessage(jid, { text: 'Uso: .calc 15% de 200  |  .calc 45*3+10  |  .calc raiz 144' }, { quoted: msg });
       return;
