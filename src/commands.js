@@ -93,6 +93,7 @@ function menuText() {
     '',
     '╭─「 🎵 *MUSICA* 」',
     `│ 🎧 ${p}play <cancion>`,
+    `│ 🔥 ${p}exclusivas - Canciones sin salir`,
     '│   Elige audio MP3 o video MP4',
     '╰────────────────',
     '',
@@ -592,6 +593,53 @@ export const commands = {
       'Cuenta un chiste malo en el grupo 🤡',
     ];
     await sock.sendMessage(jid, { text: `🔥 *Reto:* ${qs[Math.floor(Math.random() * qs.length)]}` }, { quoted: msg });
+  },
+
+
+  exclusivas: async ({ sock, msg, jid, args }) => {
+    let catalog = [];
+    try { catalog = JSON.parse(fs.readFileSync('exclusivas.json', 'utf8')); } catch {}
+    if (!catalog.length) {
+      await sock.sendMessage(jid, { text: '🎧 Todavía no hay canciones exclusivas cargadas. ¡Pronto!' }, { quoted: msg });
+      return;
+    }
+    const pick = parseInt(args[0], 10);
+    if (!Number.isInteger(pick) || pick < 1 || pick > catalog.length) {
+      const lines = [
+        '╭━━━〔 🎧 *EXCLUSIVAS* 〕━━━╮',
+        '┃ Canciones que no han salido 🔥',
+        '╰━━━━━━━━━━━━━━━━━━━━╯',
+        '',
+        ...catalog.map((s, i) => `${i + 1}. *${s.title}*`),
+        '',
+        `Escribe *${config.prefix}exclusivas <número>* para escucharla`,
+      ];
+      await sock.sendMessage(jid, { text: lines.join('\n') }, { quoted: msg });
+      return;
+    }
+    const song = catalog[pick - 1];
+    const { run } = enqueue(async () => {
+      try {
+        await sock.sendMessage(jid, { text: `⬇️ Trayendo exclusiva: *${song.title}*...` }, { quoted: msg });
+        // Enlace directo de Google Drive
+        const id = song.url.match(/\/d\/([\w-]+)/)?.[1] || song.url.match(/[?&]id=([\w-]+)/)?.[1];
+        const link = id ? `https://drive.google.com/uc?export=download&id=${id}` : song.url;
+        const res = await fetch(link, { headers: { 'user-agent': 'Mozilla/5.0' } });
+        if (!res.ok) throw new Error('No pude traerla de Drive.');
+        const buffer = Buffer.from(await res.arrayBuffer());
+        if (buffer.length > 60 * 1024 * 1024) throw new Error('La canción pesa más de 60 MB.');
+        await sock.sendMessage(jid, { text: '📤 ¡Listo! Enviando tu exclusiva...' }, { quoted: msg });
+        await sock.sendMessage(jid, {
+          document: buffer,
+          mimetype: 'audio/mpeg',
+          fileName: `${song.title}.mp3`,
+          caption: `🎧 ${song.title} (exclusiva)`,
+        }, { quoted: msg });
+      } catch (err) {
+        await sock.sendMessage(jid, { text: `No pude traer esa exclusiva. ${err?.message || ''}`.trim() }, { quoted: msg });
+      }
+    });
+    await run;
   },
 
   clima: async ({ sock, msg, jid, args }) => {
