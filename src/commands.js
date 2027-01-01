@@ -242,15 +242,18 @@ export const commands = {
     try {
       const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', Accept: 'application/json' };
       const iso = (d) => d.toISOString().slice(0, 10);
-      const from = iso(new Date(Date.now() - 21 * 864e5));
-      const to = iso(new Date(Date.now() + 21 * 864e5));
+      const from = iso(new Date(Date.now() - 31 * 864e5));
+      const to = iso(new Date(Date.now() + 31 * 864e5));
       const r = await fetch(`https://api.statpad.dev/v1/ligamx/games?from=${from}&to=${to}`, { headers });
       const d = await r.json();
-      const games = d?.games || d?.data || (Array.isArray(d) ? d : []);
+      let games = d?.games || d?.data || d?.results || (Array.isArray(d) ? d : []);
+      if (!games.length && d && typeof d === 'object') {
+        for (const v of Object.values(d)) if (Array.isArray(v) && v.length) { games = v; break; }
+      }
       const name = (t) => t?.name || t?.short_name || t?.abbreviation || t || '';
       const events = games.map((g) => ({
-        home: name(g.home_team || g.home),
-        away: name(g.away_team || g.away),
+        home: name(g.home_team || g.home || g.homeTeam || g.teams?.home),
+        away: name(g.away_team || g.away || g.awayTeam || g.teams?.away),
         hs: g.home_score ?? g.score?.home,
         as: g.away_score ?? g.score?.away,
         date: g.start_time || g.starts_at || g.date,
