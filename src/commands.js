@@ -241,24 +241,20 @@ export const commands = {
   futbol: async ({ sock, msg, jid }) => {
     try {
       const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', Accept: 'application/json' };
-      const iso = (d) => d.toISOString().slice(0, 10);
-      const from = iso(new Date(Date.now() - 31 * 864e5));
-      const to = iso(new Date(Date.now() + 31 * 864e5));
-      const r = await fetch(`https://api.statpad.dev/v1/ligamx/games?from=${from}&to=${to}`, { headers });
-      const d = await r.json();
-      let games = d?.games || d?.data || d?.results || (Array.isArray(d) ? d : []);
-      if (!games.length && d && typeof d === 'object') {
-        for (const v of Object.values(d)) if (Array.isArray(v) && v.length) { games = v; break; }
-      }
-      const name = (t) => t?.name || t?.short_name || t?.abbreviation || t || '';
-      const events = games.map((g) => ({
-        home: name(g.home_team || g.home || g.homeTeam || g.teams?.home),
-        away: name(g.away_team || g.away || g.awayTeam || g.teams?.away),
-        hs: g.home_score ?? g.score?.home,
-        as: g.away_score ?? g.score?.away,
-        date: g.start_time || g.starts_at || g.date,
-        done: /final|complete|finished/i.test(g.status || ''),
-      })).filter((e) => e.home && e.away);
+      let events = [];
+      // FotMob, Liga MX id 230
+      try {
+        const r = await fetch('https://www.fotmob.com/api/leagues?id=230', { headers });
+        const d = await r.json();
+        const all = d?.fixtures?.allMatches || d?.allMatches || [];
+        events = all.map((m) => ({
+          home: m.home?.name || m.home?.longName,
+          away: m.away?.name || m.away?.longName,
+          hs: m.home?.score, as: m.away?.score,
+          date: m.status?.utcTime,
+          done: !!m.status?.finished,
+        })).filter((e) => e.home && e.away);
+      } catch {}
       const lines = ['⚽ *Liga MX*', ''];
       const done = events.filter((e) => e.done);
       const upcoming = events.filter((e) => !e.done);
