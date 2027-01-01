@@ -605,14 +605,19 @@ export const commands = {
     }
     const pick = parseInt(args[0], 10);
     if (!Number.isInteger(pick) || pick < 1 || pick > catalog.length) {
+      const query = args.join(' ').trim().toLowerCase();
+      const found = query
+        ? catalog.map((s, i) => ({ s, i })).filter(({ s }) => s.title.toLowerCase().includes(query)).slice(0, 30)
+        : catalog.map((s, i) => ({ s, i })).slice(0, 30);
       const lines = [
         '╭━━━〔 🎧 *EXCLUSIVAS* 〕━━━╮',
-        '┃ Canciones que no han salido 🔥',
+        `┃ ${catalog.length} canciones que no han salido 🔥`,
         '╰━━━━━━━━━━━━━━━━━━━━╯',
         '',
-        ...catalog.map((s, i) => `${i + 1}. *${s.title}*`),
+        ...(found.length ? found.map(({ s, i }) => `${i + 1}. *${s.title}*`) : ['No encontré ninguna con ese nombre.']),
         '',
-        `Escribe *${config.prefix}exclusivas <número>* para escucharla`,
+        `Escuchar: *${config.prefix}exclusivas <número>*`,
+        `Buscar: *${config.prefix}exclusivas <nombre o cantante>*`,
       ];
       await sock.sendMessage(jid, { text: lines.join('\n') }, { quoted: msg });
       return;
@@ -623,7 +628,7 @@ export const commands = {
         await sock.sendMessage(jid, { text: `⬇️ Trayendo exclusiva: *${song.title}*...` }, { quoted: msg });
         // Enlace directo de Google Drive
         const id = song.url.match(/\/d\/([\w-]+)/)?.[1] || song.url.match(/[?&]id=([\w-]+)/)?.[1];
-        const link = id ? `https://drive.google.com/uc?export=download&id=${id}` : song.url;
+        const link = id ? `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t` : song.url;
         const res = await fetch(link, { headers: { 'user-agent': 'Mozilla/5.0' } });
         if (!res.ok) throw new Error('No pude traerla de Drive.');
         const buffer = Buffer.from(await res.arrayBuffer());
