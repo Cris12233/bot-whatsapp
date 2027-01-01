@@ -83,7 +83,6 @@ function menuText() {
     '',
     '╭─「 🎵 *MUSICA* 」',
     `│ ${p}play <cancion>`,
-    `│ ${p}spotify <cancion> - MP3 con portada`,
     '│   Elige audio MP3 o video MP4',
     '╰────────────────',
     '',
@@ -181,58 +180,6 @@ export const commands = {
       await sock.sendMessage(jid, { text: `No pude buscar eso. ${err?.message || ''}`.trim() }, { quoted: msg });
     }
   },
-  spotify: async ({ sock, msg, jid, args }) => {
-    const query = args.join(' ').trim();
-    if (!query) {
-      await sock.sendMessage(jid, { text: `Uso: ${config.prefix}spotify nombre de la cancion` }, { quoted: msg });
-      return;
-    }
-    const { run } = enqueue(async () => {
-      try {
-        // Metadatos tipo Spotify (portada, artista, album) sin llave;
-        // el audio completo sale de la misma cadena del .play.
-        let title = query;
-        let cover = null;
-        let album = '';
-        try {
-          const dz = await (await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=1`)).json();
-          const t = dz?.data?.[0];
-          if (t) {
-            title = `${t.artist.name} - ${t.title}`;
-            cover = t.album?.cover_big || t.album?.cover_medium;
-            album = t.album?.title || '';
-          }
-        } catch {}
-        if (!cover) {
-          const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=1`);
-          const data = await res.json();
-          const track = data?.results?.[0];
-          if (track) {
-            title = `${track.artistName} - ${track.trackName}`;
-            cover = track.artworkUrl100?.replace('100x100', '600x600');
-            album = track.collectionName || '';
-          }
-        }
-        await sock.sendMessage(jid, cover ? {
-          image: { url: cover },
-          caption: `🟢 *${title}*${album ? `\n💿 ${album}` : ''}\n⬇️ Descargando MP3...`,
-        } : { text: `🟢 *${title}*\n⬇️ Descargando MP3...` }, { quoted: msg });
-        const song = (await searchSongs(title))[0];
-        if (!song) throw new Error('Encontre la cancion pero no pude bajar el audio.');
-        const file = await downloadMp3(song);
-        await sock.sendMessage(jid, {
-          document: fs.readFileSync(file),
-          mimetype: 'audio/mpeg',
-          fileName: `${cleanName(title)}.mp3`,
-          caption: title,
-        }, { quoted: msg });
-      } catch (err) {
-        await sock.sendMessage(jid, { text: `No pude con esa cancion. ${err?.message || ''}`.trim() }, { quoted: msg });
-      }
-    });
-    await run;
-  },
-
   video: async ({ sock, msg, jid, args }) => {
     const query = args.join(' ').trim();
     if (!query) {
