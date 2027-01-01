@@ -78,8 +78,30 @@ export async function downloadTwitter(url) {
   throw new Error('Ese tuit no tiene video ni foto.');
 }
 
-// .ig / .fb: via la API publica FAA que usan los bots activos
+// .ig: via instapdown (sin llave), respaldo FAA
+async function downloadInstagram(url) {
+  const clean = url.split('?')[0];
+  const variant = /\/reel\//.test(clean) ? 'reels' : 'video';
+  const res = await fetch('https://instapdown.com/api/download', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: clean, variant }),
+  });
+  if (!res.ok) throw new Error('Instagram no respondio.');
+  const data = await res.json();
+  const item = data?.items?.[0];
+  const link = item?.url;
+  if (!data?.ok || typeof link !== 'string') throw new Error('No pude descargar ese enlace de Instagram.');
+  const isVideo = /\.mp4/i.test(link);
+  return { buffer: await fetchBuffer(link), title: 'Instagram', type: isVideo ? 'video' : 'image' };
+}
+
+// .ig / .fb
 export async function downloadSocial(url, kind) {
+  if (kind === 'ig') {
+    try { return await downloadInstagram(url); }
+    catch (err) { console.error('[ig] instapdown fallo, probando FAA:', err?.message || err); }
+  }
   const endpoint = kind === 'ig' ? 'igdl' : 'fbdl';
   const res = await fetch(`https://api-faa.my.id/faa/${endpoint}?url=${encodeURIComponent(url)}`);
   if (!res.ok) throw new Error('La API no respondio.');
