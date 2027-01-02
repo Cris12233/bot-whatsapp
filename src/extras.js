@@ -444,7 +444,8 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       try {
         let data = null;
         for (let i = 0; i < 3 && !data; i++) {
-          const res = await fetch('https://meme-api.com/gimme', {
+          const subs = ['MemesEnEspanol', 'MemesESP', 'memeslatinos'];
+          const res = await fetch(`https://meme-api.com/gimme/${subs[Math.floor(Math.random() * subs.length)]}`, {
             headers: { 'user-agent': 'Mozilla/5.0' },
           });
           if (!res.ok) throw new Error('La página de memes no respondió.');
