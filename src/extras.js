@@ -109,6 +109,8 @@ function botNums(sock) {
   return [numOf(sock.user?.id), numOf(sock.user?.lid)].filter(Boolean);
 }
 
+const whoOf = (info, fallback) => info?.phone ? `@${info.phone}` : (fallback || 'esa persona');
+
 // ---------- Moderacion: advertencias, muteos, inactividad ----------
 const MOD_FILE = 'moderacion.json';
 let mod = readJson(MOD_FILE, {});
@@ -150,8 +152,8 @@ async function addWarn(sock, jid, info, motivo) {
 
 async function warnAnnounce(sock, jid, info, motivo, result) {
   const text = result.kicked
-    ? `🚪 @${info.display} llegó a *3 advertencias* y fue expulsado del grupo.\nMotivo: ${motivo}`
-    : `⚠️ *Advertencia ${result.count}/3* para @${info.display}\nMotivo: ${motivo}\n_A la 3ª, fuera del grupo._`;
+    ? `🚪 ${whoOf(info)} llegó a *3 advertencias* y fue expulsado del grupo.\nMotivo: ${motivo}`
+    : `⚠️ *Advertencia ${result.count}/3* para ${whoOf(info)}\nMotivo: ${motivo}\n_A la 3ª, fuera del grupo._`;
   await sock.sendMessage(jid, { text, mentions: [info.mentionJid] }).catch(() => {});
 }
 
@@ -430,7 +432,7 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       const { sock, msg, jid, sender } = ctx;
       if (!(await groupOnly(sock, msg, jid))) return;
       const target = targetOf(msg, ctx.args);
-      const info = target ? await resolveParticipant(sock, jid, target) : null;
+      const info = await resolveParticipant(sock, jid, target || msg.key.participant || sender);
       const activity = readActivity();
       // La actividad se guarda por numero del remitente (puede ser LID):
       // se busca por cualquiera de las identidades conocidas.
@@ -446,10 +448,10 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       for (let i = 0; i < levels.length; i++) {
         if (count >= levels[i][0]) { level = levels[i]; next = levels[i + 1] || null; }
       }
-      const who = info ? info.display : sender;
-      const mention = info ? info.mentionJid : `${sender}@s.whatsapp.net`;
+      const who = whoOf(info, target ? null : msg.pushName);
+      const mention = info.mentionJid;
       await sock.sendMessage(jid, {
-        text: `🏷️ @${who} es *${level[1]}*\n💬 Mensajes en el grupo: *${count}*` +
+        text: `🏷️ ${who} es *${level[1]}*\n💬 Mensajes en el grupo: *${count}*` +
           (next ? `\n⬆️ Siguiente apodo: *${next[1]}* a los ${next[0]} mensajes` : '\n🏆 ¡Ya está en el nivel máximo!'),
         mentions: [mention],
       }, { quoted: msg });
@@ -734,14 +736,14 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       const m = modOf(jid);
       const entry = m.warns[info.key];
       if (!entry || entry.count <= 0) {
-        await sock.sendMessage(jid, { text: `✅ @${info.display} no tiene advertencias.`, mentions: [info.mentionJid] }, { quoted: msg });
+        await sock.sendMessage(jid, { text: `✅ ${whoOf(info)} no tiene advertencias.`, mentions: [info.mentionJid] }, { quoted: msg });
         return;
       }
       entry.count -= 1;
       if (entry.count <= 0) delete m.warns[info.key];
       saveMod();
       await sock.sendMessage(jid, {
-        text: `✅ Se le quitó una advertencia a @${info.display}. Ahora lleva *${Math.max(0, entry.count)}/3*.`,
+        text: `✅ Se le quitó una advertencia a ${whoOf(info)}. Ahora lleva *${Math.max(0, entry.count)}/3*.`,
         mentions: [info.mentionJid],
       }, { quoted: msg });
     },
@@ -752,12 +754,12 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       const target = targetOf(msg, ctx.args);
       const info = target ? await resolveParticipant(sock, jid, target) : null;
       const key = info ? info.key : sender;
-      const display = info ? info.display : sender;
+      const display = whoOf(info, target ? null : msg.pushName);
       const mention = info ? info.mentionJid : `${sender}@s.whatsapp.net`;
       const entry = modOf(jid).warns[key];
       const reasons = (entry?.reasons || []).map((r) => `• ${r.motivo}`).join('\n');
       await sock.sendMessage(jid, {
-        text: `⚠️ @${display} lleva *${entry?.count || 0}/3* advertencias.${reasons ? `\n${reasons}` : ''}`,
+        text: `⚠️ ${display} lleva *${entry?.count || 0}/3* advertencias.${reasons ? `\n${reasons}` : ''}`,
         mentions: [mention],
       }, { quoted: msg });
     },
@@ -782,7 +784,7 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       modOf(jid).mutes[info.key] = { until: Date.now() + ms, aliases: info.aliases };
       saveMod();
       await sock.sendMessage(jid, {
-        text: `🔇 @${info.display} quedó muteado por *${n} ${unit.startsWith('d') ? 'día(s)' : unit.startsWith('h') ? 'hora(s)' : 'minuto(s)'}*. Si habla, borro su mensaje.`,
+        text: `🔇 ${whoOf(info)} quedó muteado por *${n} ${unit.startsWith('d') ? 'día(s)' : unit.startsWith('h') ? 'hora(s)' : 'minuto(s)'}*. Si habla, borro su mensaje.`,
         mentions: [info.mentionJid],
       }, { quoted: msg });
     },
@@ -794,12 +796,12 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       if (!info) return;
       const m = modOf(jid);
       if (!m.mutes[info.key]) {
-        await sock.sendMessage(jid, { text: `🔊 @${info.display} no está muteado.`, mentions: [info.mentionJid] }, { quoted: msg });
+        await sock.sendMessage(jid, { text: `🔊 ${whoOf(info)} no está muteado.`, mentions: [info.mentionJid] }, { quoted: msg });
         return;
       }
       delete m.mutes[info.key];
       saveMod();
-      await sock.sendMessage(jid, { text: `🔊 @${info.display} ya puede hablar de nuevo.`, mentions: [info.mentionJid] }, { quoted: msg });
+      await sock.sendMessage(jid, { text: `🔊 ${whoOf(info)} ya puede hablar de nuevo.`, mentions: [info.mentionJid] }, { quoted: msg });
     },
 
     inactividad: async (ctx) => {
