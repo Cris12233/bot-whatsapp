@@ -94,6 +94,7 @@ function menuText() {
     '╭─「 🎵 *MUSICA* 」',
     `│ 🎧 ${p}play <cancion>`,
     `│ 🔥 ${p}exclusivas - Canciones sin salir`,
+    `│ 🎵 ${p}shazam - Que cancion es (responde a un audio)`,
     '│   Elige audio MP3 o video MP4',
     '╰────────────────',
     '',
@@ -645,6 +646,32 @@ export const commands = {
       }
     });
     await run;
+  },
+
+
+  shazam: async ({ sock, msg, jid }) => {
+    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    const audioMsg = msg.message?.audioMessage || quoted?.audioMessage || quoted?.documentMessage;
+    if (!audioMsg) {
+      await sock.sendMessage(jid, { text: '🎵 Responde a un audio o nota de voz con .shazam y te digo qué canción es.' }, { quoted: msg });
+      return;
+    }
+    try {
+      await sock.sendMessage(jid, { text: '🎧 Escuchando... dame unos segundos.' }, { quoted: msg });
+      const target = quoted ? { key: msg.key, message: quoted } : msg;
+      const buffer = await downloadMediaMessage(target, 'buffer', {});
+      const { identifySong } = await import('./utils.js');
+      const found = await identifySong(buffer);
+      if (!found) {
+        await sock.sendMessage(jid, { text: '😕 No reconocí esa canción. Prueba con un pedazo donde se escuche más claro.' }, { quoted: msg });
+        return;
+      }
+      await sock.sendMessage(jid, {
+        text: `🎵 *${found.title}*\n🎤 ${found.artist}${found.album ? `\n💿 ${found.album}` : ''}\n\nDescárgala con: .play ${found.artist} ${found.title}`,
+      }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude identificarla. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
   },
 
   clima: async ({ sock, msg, jid, args }) => {
