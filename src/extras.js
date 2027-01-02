@@ -96,7 +96,7 @@ async function resolveParticipant(sock, jid, anyId) {
     participant,
     phone,
     mentionJid: phone ? `${phone}@s.whatsapp.net` : (participant?.id || `${num}@s.whatsapp.net`),
-    display: phone || null,
+    display: key,
   };
 }
 function isAdminNum(meta, num) {
@@ -389,7 +389,7 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
     afk: async ({ sock, msg, jid, args, sender }) => {
       const reason = args.join(' ').trim() || 'sin motivo';
       const info = await resolveParticipant(sock, jid, msg.key.participant || sender).catch(() => null);
-      const who = info?.display ? `@${info.display}` : (msg.pushName || 'Alguien');
+      const who = info?.phone ? `@${info.phone}` : (msg.pushName || 'Alguien');
       afkMap.set(sender, { reason: reason.slice(0, 120), since: Date.now(), lastNotice: 0, who, mentionJid: info?.mentionJid });
       for (const a of info?.aliases || []) {
         if (!afkMap.has(a)) afkMap.set(a, afkMap.get(sender));
