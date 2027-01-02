@@ -90,7 +90,7 @@ export function rememberChat(key, role, text) {
   if (chatMemory.size > 500) chatMemory.delete(chatMemory.keys().next().value);
 }
 
-export async function askAI(question, memoryKey = '') {
+export async function askAI(question, memoryKey = '', maxLen = 500) {
   const key = question.trim().toLowerCase();
   if (!memoryKey && aiCache.has(key)) return aiCache.get(key);
   // Respuestas locales para lo basico (no dependen de APIs)
@@ -113,7 +113,7 @@ export async function askAI(question, memoryKey = '') {
     `Eres Nova Bot, un asistente de WhatsApp. Responde en espanol, breve y claro. Fecha y hora actual en Ciudad de Mexico: ${now}. Si preguntan la hora de otro estado o ciudad, calculala desde esa hora con su diferencia de zona horaria.` +
     (history ? ` Conversacion anterior con esta persona:\n${history}\n` : ' ') +
     `Pregunta: ` +
-    question.slice(0, 500);
+    question.slice(0, maxLen);
   let answer = '';
   // Fuente 1: Pollinations, con un reintento
   for (let i = 0; i < 2 && !answer; i++) {

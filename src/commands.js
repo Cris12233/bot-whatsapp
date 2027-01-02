@@ -6,6 +6,7 @@ import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
 import { weather, tts, qrImage, askAI, cityTime, translate, news, toSticker, prices, jpegToPdf } from './utils.js';
+import { createExtraCommands } from './extras.js';
 
 const settings = loadSettings();
 let aiBusy = 0;
@@ -116,6 +117,18 @@ function menuText() {
     `│ 👋 ${p}despedida on/off`,
     `│ 📜 ${p}reglas / ${p}setreglas`,
     `│ 😴 ${p}inactivo - Los que menos hablan`,
+    `│ ⚠️ ${p}warn @usuario <motivo> - Advertir (3 = fuera)`,
+    `│ ✅ ${p}unwarn @usuario / ${p}warns @usuario`,
+    `│ 🔇 ${p}mute @usuario 10 min / ${p}unmute @usuario`,
+    `│ 😴 ${p}inactividad <días> - Advertir inactivos`,
+    `│ 🎁 ${p}sorteo - Ganador al azar`,
+    `│ 👻 ${p}fantasma - Los que no hablan`,
+    `│ 🗺️ ${p}mapa - De dónde son los miembros`,
+    `│ 🏷️ ${p}apodo - Tu apodo según actividad`,
+    `│ 💤 ${p}afk <motivo> - Marcarte ausente`,
+    `│ ❤️ ${p}reaccion on/off - Reacciones automáticas`,
+    `│ 🎧 ${p}canciondia on/off - Canción 8 a. m.`,
+    `│ 🌅 ${p}saludo on/off - Saludo 8 a. m.`,
     '╰────────────────',
     '',
     '╭─「 🛠️ *UTILIDADES* 」',
@@ -134,9 +147,9 @@ function menuText() {
     `│ 📄 ${p}pdf - Foto a PDF`,
     `│ 🎨 ${p}imagen <texto> - Imagen con IA`,
     `│ ⏰ ${p}recordatorio <tiempo> <texto>`,
-    `│ 📄 ${p}pdf - Foto a PDF`,
-    `│ 🎨 ${p}imagen <texto> - Imagen con IA`,
-    `│ ⏰ ${p}recordatorio <tiempo> <texto>`,
+    `│ 💪 ${p}frase - Frase motivadora`,
+    `│ 📝 ${p}resumen - Resumen del grupo con IA`,
+    `│ 😂 ${p}meme - Meme al azar`,
     '╰────────────────',
     '',
     '╭─「 🎮 *JUEGOS* 」',
@@ -145,6 +158,8 @@ function menuText() {
     `│ 🔢 ${p}adivina - Número del 1 al 100`,
     `│ 💘 ${p}ship @usuario @usuario`,
     `│ 🤫 ${p}verdad / ${p}reto`,
+    `│ 🎧 ${p}adivina-cancion - Adivina el clip`,
+    `│ 🔨 ${p}subasta - Subasta de exclusiva`,
     '╰────────────────',
     '',
     '╭─「 ⚙️ *GENERAL* 」',
@@ -777,6 +792,9 @@ export const commands = {
       aiBusy--;
     }
   },
+
+  // Funciones extra + moderacion avanzada (src/extras.js)
+  ...createExtraCommands({ settings, requireAdmin, toggleSetting, enqueue }),
 
   hora: async ({ sock, msg, jid, args }) => {
     const city = args.join(' ').trim() || 'Ciudad de Mexico';

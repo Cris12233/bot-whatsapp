@@ -13,6 +13,7 @@ import { config } from './config.js';
 import { commands, handleReply, handleNatural, groupSettingsStore } from './commands.js';
 import { groupSettings, isGroup, LINK_RE, cachedMetadata, socketGroupCache } from './groups.js';
 import { menuImageBase64 } from './menu-image.js';
+import { handleExtraMessage, rememberChatText, startDailyJobs } from './extras.js';
 
 const logger = pino({ level: 'silent' });
 
@@ -374,6 +375,10 @@ async function handleMessage(sock, msg) {
         }
         const sender0 = (msg.key.participant || jid).split('@')[0].split(':')[0];
         countActivity(jid, sender0);
+        rememberChatText(jid, sender0, text);
+        // Muteo, anti-spam, afk, reaccion automatica y adivina-cancion
+        const extraConsumed = await handleExtraMessage({ sock, msg, jid, sender: sender0, text });
+        if (extraConsumed) return;
         if (!text.startsWith(config.prefix)) {
           // Respuesta a la eleccion audio/video del .play (1 o 2)
           const replied = await handleReply({ sock, msg, jid, sender: sender0, text });
@@ -490,6 +495,8 @@ function autoClean() {
 }
 autoClean();
 setInterval(autoClean, 30 * 60 * 1000);
+// Saludo/cancion del dia e inactividad: diario 8 a. m. CDMX
+startDailyJobs(groupSettingsStore);
 
 start().catch((err) => {
   console.error('[fatal]', err);
