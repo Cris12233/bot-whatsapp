@@ -110,6 +110,14 @@ function botNums(sock) {
 }
 
 const whoOf = (info, fallback) => info?.phone ? `@${info.phone}` : (fallback || 'esa persona');
+// Nombre/numero real del remitente: participantAlt trae el telefono cuando participant es LID
+function senderWho(msg, sender) {
+  const alt = msg?.key?.participantAlt || '';
+  if (String(alt).endsWith('@s.whatsapp.net')) return { text: `@${numOf(alt)}`, mention: alt };
+  const part = msg?.key?.participant || '';
+  if (String(part).endsWith('@s.whatsapp.net')) return { text: `@${sender}`, mention: part };
+  return { text: msg?.pushName || 'esa persona', mention: part || null };
+}
 
 // ---------- Moderacion: advertencias, muteos, inactividad ----------
 const MOD_FILE = 'moderacion.json';
@@ -492,12 +500,13 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
         return;
       }
       const winner = pick(pool);
-      const display = numOf(winner.phoneNumber || winner.id);
+      const winfo = await resolveParticipant(sock, jid, winner.id);
+      const display = whoOf(winfo);
       const prize = args.join(' ').trim();
       await sock.sendMessage(jid, {
-        text: `🎁 *¡SORTEO!* 🎁\n\n🥁 Y el ganador es...\n\n👑 @${display} 👑` +
+        text: `🎁 *¡SORTEO!* 🎁\n\n🥁 Y el ganador es...\n\n👑 ${display} 👑` +
           (prize ? `\n\n🏆 Premio: *${prize.slice(0, 100)}*` : '\n\n🎉 ¡Felicidades!'),
-        mentions: [winner.id],
+        mentions: [winfo.mentionJid],
       }, { quoted: msg });
     },
 
@@ -516,18 +525,20 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
         await sock.sendMessage(jid, { text: '👻 Todavía no tengo registro de actividad en este grupo.' }, { quoted: msg });
         return;
       }
+      const infos = [];
+      for (const [num] of rows) infos.push(await resolveParticipant(sock, jid, num));
       const lines = [
         '╭━━━〔 👻 *FANTASMAS DEL GRUPO* 〕━━━╮',
         '┃  Los que llevan más sin hablar',
         '╰━━━━━━━━━━━━━━━━━━━━╯',
         '',
-        ...rows.map(([num, last], i) => `${i + 1}. 👻 @${num} — último mensaje ${agoText(last)}`),
+        ...rows.map(([, last], i) => `${i + 1}. 👻 ${whoOf(infos[i])} — último mensaje ${agoText(last)}`),
         '',
         '¿Siguen vivos? 👀',
       ];
       await sock.sendMessage(jid, {
         text: lines.join('\n'),
-        mentions: rows.map(([num]) => `${num}@s.whatsapp.net`),
+        mentions: infos.map((i) => i.mentionJid),
       }, { quoted: msg });
     },
 
@@ -649,11 +660,11 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
           await sock.sendMessage(jid, { text: '🔨 La subasta cerró sin pujas. ¡Nadie se llevó la exclusiva sorpresa! 😅' }).catch(() => {});
           return;
         }
-        const { sender: winner, amount, privateJid } = auction.best;
+        const { sender: winner, amount, privateJid, who: winnerWho } = auction.best;
         addSpent(jid, winner, amount);
         await sock.sendMessage(jid, {
-          text: `🔨 *¡Vendida!* 👑 @${winner} ganó la exclusiva sorpresa por *${amount} puntos*.\n📩 Se la mando en privado...`,
-          mentions: [`${winner}@s.whatsapp.net`],
+          text: `🔨 *¡Vendida!* 👑 ${winnerWho?.text || 'El ganador'} ganó la exclusiva sorpresa por *${amount} puntos*.\n📩 Se la mando en privado...`,
+          mentions: [winnerWho?.mention].filter(Boolean),
         }).catch(() => {});
         const { run } = enqueue(async () => {
           try {
@@ -674,11 +685,11 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
           '',
           '🎧 Una canción que no ha salido, para el mejor postor.',
           '🪙 Tus puntos = tus mensajes en este grupo.',
-          `💰 Tu saldo, @${sender}: *${balanceOf(jid, sender)} puntos*`,
+          `💰 Tu saldo, ${senderWho(msg, sender).text}: *${balanceOf(jid, sender)} puntos*`,
           '',
           'Puja con *.puja <puntos>* — cierra en *60 segundos*.',
         ].join('\n'),
-        mentions: [`${sender}@s.whatsapp.net`],
+        mentions: [senderWho(msg, sender).mention].filter(Boolean),
       }, { quoted: msg });
     },
 
@@ -708,12 +719,13 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       }
       auction.best = {
         sender,
+        who: senderWho(msg, sender),
         amount,
         privateJid: msg.key.participantAlt || msg.key.participant || `${sender}@s.whatsapp.net`,
       };
       await sock.sendMessage(jid, {
-        text: `🔨 @${sender} puja *${amount} puntos*. ¿Alguien da más?`,
-        mentions: [`${sender}@s.whatsapp.net`],
+        text: `🔨 ${senderWho(msg, sender).text} puja *${amount} puntos*. ¿Alguien da más?`,
+        mentions: [senderWho(msg, sender).mention].filter(Boolean),
       }, { quoted: msg });
     },
 
@@ -862,7 +874,7 @@ export async function handleExtraMessage({ sock, msg, jid, sender, text }) {
           if (Date.now() - (spamWarnedAt.get(`mute|${noticeKey}`) || 0) > 60_000) {
             spamWarnedAt.set(`mute|${noticeKey}`, Date.now());
             await sock.sendMessage(jid, {
-              text: `🔇 @${sender} estás muteado, te quedan *${Math.max(1, Math.ceil((until - Date.now()) / 60000))} min*.`,
+              text: `🔇 ${senderWho(msg, sender).text} estás muteado, te quedan *${Math.max(1, Math.ceil((until - Date.now()) / 60000))} min*.`,
               mentions: [msg.key.participant || `${sender}@s.whatsapp.net`],
             }).catch(() => {});
           }
@@ -934,7 +946,7 @@ export async function handleExtraMessage({ sock, msg, jid, sender, text }) {
     clearTimeout(game.timer);
     guessGames.delete(jid);
     await sock.sendMessage(jid, {
-      text: `🎉 ¡Correcto, @${sender}! La canción era:\n🎧 *${game.title}*`,
+      text: `🎉 ¡Correcto, ${senderWho(msg, sender).text}! La canción era:\n🎧 *${game.title}*`,
       mentions: [msg.key.participant || `${sender}@s.whatsapp.net`],
     }, { quoted: msg }).catch(() => {});
     return true;
