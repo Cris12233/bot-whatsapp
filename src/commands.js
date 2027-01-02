@@ -147,6 +147,7 @@ function menuText() {
     `│ 📄 ${p}pdf - Foto a PDF`,
     `│ 🎨 ${p}imagen <texto> - Imagen con IA`,
     `│ ⏰ ${p}recordatorio <tiempo> <texto>`,
+    `│ 📧 ${p}correo - Correo temporal`,
     `│ 💪 ${p}frase - Frase motivadora`,
     `│ 📝 ${p}resumen - Resumen del grupo con IA`,
     `│ 😂 ${p}meme - Meme al azar`,
@@ -712,6 +713,51 @@ export const commands = {
     }
   },
 
+
+
+  correo: async ({ sock, msg, jid, args, sender }) => {
+    const key = sender;
+    globalThis.__tempMail = globalThis.__tempMail || new Map();
+    const store = globalThis.__tempMail;
+    const action = (args[0] || '').toLowerCase();
+    const headers = { 'user-agent': 'Mozilla/5.0' };
+    try {
+      if (action === 'revisar' || action === 'inbox' || action === 'ver') {
+        const sess = store.get(key);
+        if (!sess) {
+          await sock.sendMessage(jid, { text: '📧 Primero crea tu correo con *.correo*' }, { quoted: msg });
+          return;
+        }
+        const res = await fetch(`https://www.guerrillamail.com/ajax.php?f=check_email&seq=0&sid_token=${sess.sid}`, { headers });
+        const data = await res.json();
+        const list = (data.list || []).filter((m) => !String(m.mail_from).includes('guerrillamail'));
+        if (!list.length) {
+          await sock.sendMessage(jid, { text: `📭 Sin mensajes todavía en *${sess.email}*\nEspera unos segundos y vuelve a *.correo revisar*` }, { quoted: msg });
+          return;
+        }
+        const lines = [`📬 *Correos en ${sess.email}*`, ''];
+        for (const m of list.slice(0, 5)) {
+          lines.push(`✉️ *${m.mail_subject || '(sin asunto)'}*`);
+          lines.push(`De: ${m.mail_from}`);
+          const body = String(m.mail_excerpt || '').replace(/<[^>]+>/g, '').slice(0, 300);
+          if (body) lines.push(body);
+          lines.push('');
+        }
+        await sock.sendMessage(jid, { text: lines.join('\n') }, { quoted: msg });
+        return;
+      }
+      const res = await fetch('https://www.guerrillamail.com/ajax.php?f=get_email_address', { headers });
+      const data = await res.json();
+      if (!data.email_addr || !data.sid_token) throw new Error('No se pudo crear el correo.');
+      store.set(key, { email: data.email_addr, sid: data.sid_token, at: Date.now() });
+      if (store.size > 500) store.delete(store.keys().next().value);
+      await sock.sendMessage(jid, {
+        text: `📧 *Tu correo temporal*\n\n${data.email_addr}\n\nÚsalo para registrarte y luego escribe *.correo revisar* para ver los mensajes y códigos que lleguen.\n_Dura como 1 hora. No lo uses para cosas importantes._`,
+      }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude con el correo temporal. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
 
   recordatorio: async ({ sock, msg, jid, args, sender }) => {
     const text = args.join(' ').trim();
