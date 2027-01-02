@@ -227,31 +227,3 @@ export async function prices() {
   return lines.join('\n');
 }
 
-
-// Identificar cancion de un audio (AudD, token de prueba o AUDD_TOKEN)
-export async function identifySong(buffer) {
-  const { execFile } = await import('node:child_process');
-  const fs = await import('node:fs');
-  const os = await import('node:os');
-  const path = await import('node:path');
-  const ffmpegPath = (await import('ffmpeg-static')).default;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shazam-'));
-  const input = path.join(dir, 'in.bin');
-  const clip = path.join(dir, 'clip.mp3');
-  fs.writeFileSync(input, buffer);
-  try {
-    await new Promise((resolve, reject) => {
-      execFile(ffmpegPath, ['-y', '-i', input, '-t', '12', '-vn', '-ac', '1', '-ar', '44100', clip],
-        (err) => (err ? reject(new Error('No pude leer ese audio.')) : resolve()));
-    });
-    const form = new FormData();
-    form.append('api_token', process.env.AUDD_TOKEN || 'test');
-    form.append('file', new Blob([fs.readFileSync(clip)], { type: 'audio/mpeg' }), 'clip.mp3');
-    const res = await fetch('https://api.audd.io/', { method: 'POST', body: form });
-    const data = await res.json().catch(() => null);
-    if (data?.status !== 'success' || !data.result) return null;
-    return { title: data.result.title, artist: data.result.artist, album: data.result.album || '' };
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
