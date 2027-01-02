@@ -672,6 +672,26 @@ export const commands = {
     }
   },
 
+
+  imagen: async ({ sock, msg, jid, args }) => {
+    const prompt = args.join(' ').trim();
+    if (!prompt) {
+      await sock.sendMessage(jid, { text: '🎨 Uso: .imagen un gato con lentes de sol' }, { quoted: msg });
+      return;
+    }
+    try {
+      await sock.sendMessage(jid, { text: '🎨 Generando tu imagen, dame unos segundos...' }, { quoted: msg });
+      const seed = Math.floor(Math.random() * 1000000);
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('El generador no respondió.');
+      const buffer = Buffer.from(await res.arrayBuffer());
+      await sock.sendMessage(jid, { image: buffer, caption: `🎨 ${prompt}` }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude generar la imagen. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
+
   clima: async ({ sock, msg, jid, args }) => {
     const city = args.join(' ').trim() || 'Ciudad de Mexico';
     try {
