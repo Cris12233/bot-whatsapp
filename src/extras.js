@@ -80,13 +80,23 @@ async function resolveParticipant(sock, jid, anyId) {
   const aliases = participant
     ? [participant.id, participant.lid, participant.phoneNumber].filter(Boolean).map(numOf)
     : [num];
-  const key = participant ? numOf(participant.phoneNumber || participant.id) : num;
+  let phone = participant?.phoneNumber ? numOf(participant.phoneNumber)
+    : (String(participant?.id || '').endsWith('@s.whatsapp.net') ? numOf(participant.id) : null);
+  if (!phone) {
+    try {
+      const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(participant?.lid || participant?.id || anyId);
+      if (pn) phone = numOf(pn);
+    } catch {}
+  }
+  if (phone && !aliases.includes(phone)) aliases.push(phone);
+  const key = phone || (participant ? numOf(participant.id) : num);
   return {
     key,
     aliases,
     participant,
-    mentionJid: participant?.id || `${num}@s.whatsapp.net`,
-    display: key,
+    phone,
+    mentionJid: phone ? `${phone}@s.whatsapp.net` : (participant?.id || `${num}@s.whatsapp.net`),
+    display: phone || null,
   };
 }
 function isAdminNum(meta, num) {
@@ -378,10 +388,15 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
   return {
     afk: async ({ sock, msg, jid, args, sender }) => {
       const reason = args.join(' ').trim() || 'sin motivo';
-      afkMap.set(sender, { reason: reason.slice(0, 120), since: Date.now(), lastNotice: 0 });
+      const info = await resolveParticipant(sock, jid, msg.key.participant || sender).catch(() => null);
+      const who = info?.display ? `@${info.display}` : (msg.pushName || 'Alguien');
+      afkMap.set(sender, { reason: reason.slice(0, 120), since: Date.now(), lastNotice: 0, who, mentionJid: info?.mentionJid });
+      for (const a of info?.aliases || []) {
+        if (!afkMap.has(a)) afkMap.set(a, afkMap.get(sender));
+      }
       await sock.sendMessage(jid, {
-        text: `💤 @${sender} está AFK: *${reason.slice(0, 120)}*\n_Si lo mencionan, aviso. Cuando escriba, se quita solo._`,
-        mentions: [`${sender}@s.whatsapp.net`],
+        text: `💤 ${who} está AFK: *${reason.slice(0, 120)}*\n_Si lo mencionan, aviso. Cuando escriba, se quita solo._`,
+        mentions: info?.mentionJid ? [info.mentionJid] : [],
       }, { quoted: msg });
     },
 
@@ -879,9 +894,10 @@ export async function handleExtraMessage({ sock, msg, jid, sender, text }) {
   if (cmdName !== 'afk' && afkMap.has(sender)) {
     const entry = afkMap.get(sender);
     afkMap.delete(sender);
+    for (const [k, v] of afkMap) if (v === entry) afkMap.delete(k);
     await sock.sendMessage(jid, {
-      text: `👋 @${sender} volvió. Estuvo AFK ${agoText(entry.since).replace('hace ', '')}: *${entry.reason}*`,
-      mentions: [msg.key.participant || `${sender}@s.whatsapp.net`],
+      text: `👋 ${entry.who || msg.pushName || 'Alguien'} volvió. Estuvo AFK ${agoText(entry.since).replace('hace ', '')}: *${entry.reason}*`,
+      mentions: entry.mentionJid ? [entry.mentionJid] : [],
     }, { quoted: msg }).catch(() => {});
   }
 
@@ -901,7 +917,7 @@ export async function handleExtraMessage({ sock, msg, jid, sender, text }) {
       if (entry && Date.now() - entry.lastNotice > 60_000) {
         entry.lastNotice = Date.now();
         await sock.sendMessage(jid, {
-          text: `💤 @${afkNum} está AFK desde ${agoText(entry.since)}: *${entry.reason}*`,
+          text: `💤 ${entry.who || 'Esa persona'} está AFK desde ${agoText(entry.since)}: *${entry.reason}*`,
           mentions: [mj],
         }, { quoted: msg }).catch(() => {});
       }
