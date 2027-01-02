@@ -109,14 +109,12 @@ function botNums(sock) {
   return [numOf(sock.user?.id), numOf(sock.user?.lid)].filter(Boolean);
 }
 
-const whoOf = (info, fallback) => info?.phone ? `@${info.phone}` : (fallback || 'esa persona');
+const whoOf = (info, fallback) => info?.mentionJid ? `@${numOf(info.mentionJid)}` : (fallback || 'esa persona');
 // Nombre/numero real del remitente: participantAlt trae el telefono cuando participant es LID
 function senderWho(msg, sender) {
-  const alt = msg?.key?.participantAlt || '';
-  if (String(alt).endsWith('@s.whatsapp.net')) return { text: `@${numOf(alt)}`, mention: alt };
   const part = msg?.key?.participant || '';
-  if (String(part).endsWith('@s.whatsapp.net')) return { text: `@${sender}`, mention: part };
-  return { text: msg?.pushName || 'esa persona', mention: part || null };
+  if (part) return { text: `@${numOf(part)}`, mention: part };
+  return { text: msg?.pushName || 'esa persona', mention: null };
 }
 
 // ---------- Moderacion: advertencias, muteos, inactividad ----------
@@ -399,7 +397,7 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
     afk: async ({ sock, msg, jid, args, sender }) => {
       const reason = args.join(' ').trim() || 'sin motivo';
       const info = await resolveParticipant(sock, jid, msg.key.participant || sender).catch(() => null);
-      const who = info?.phone ? `@${info.phone}` : (msg.pushName || 'Alguien');
+      const who = info?.mentionJid ? `@${numOf(info.mentionJid)}` : (msg.pushName || 'Alguien');
       afkMap.set(sender, { reason: reason.slice(0, 120), since: Date.now(), lastNotice: 0, who, mentionJid: info?.mentionJid });
       for (const a of info?.aliases || []) {
         if (!afkMap.has(a)) afkMap.set(a, afkMap.get(sender));
