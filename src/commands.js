@@ -133,8 +133,10 @@ function menuText() {
     `│ 📊 ${p}encuesta - Votaciones`,
     `│ 📄 ${p}pdf - Foto a PDF`,
     `│ 🎨 ${p}imagen <texto> - Imagen con IA`,
+    `│ ⏰ ${p}recordatorio <tiempo> <texto>`,
     `│ 📄 ${p}pdf - Foto a PDF`,
     `│ 🎨 ${p}imagen <texto> - Imagen con IA`,
+    `│ ⏰ ${p}recordatorio <tiempo> <texto>`,
     '╰────────────────',
     '',
     '╭─「 🎮 *JUEGOS* 」',
@@ -693,6 +695,29 @@ export const commands = {
     } catch (err) {
       await sock.sendMessage(jid, { text: `No pude generar la imagen. ${err?.message || ''}`.trim() }, { quoted: msg });
     }
+  },
+
+
+  recordatorio: async ({ sock, msg, jid, args, sender }) => {
+    const text = args.join(' ').trim();
+    const m = text.match(/^(\d+)\s*(min|minutos?|h|horas?|d|dias?)\s+(.+)/i);
+    if (!m) {
+      await sock.sendMessage(jid, { text: '⏰ Uso: .recordatorio 30 min comprar tortillas\nTambién: 2 h, 1 d' }, { quoted: msg });
+      return;
+    }
+    const n = parseInt(m[1], 10);
+    const unit = m[2].toLowerCase();
+    const ms = unit.startsWith('d') ? n * 86400000 : unit.startsWith('h') ? n * 3600000 : n * 60000;
+    if (ms > 30 * 86400000) {
+      await sock.sendMessage(jid, { text: '⏰ Máximo 30 días.' }, { quoted: msg });
+      return;
+    }
+    let list = [];
+    try { list = JSON.parse(fs.readFileSync('reminders.json', 'utf8')); } catch {}
+    list.push({ jid, sender, text: m[3], at: Date.now() + ms });
+    fs.writeFileSync('reminders.json', JSON.stringify(list));
+    const when = new Date(Date.now() + ms).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
+    await sock.sendMessage(jid, { text: `⏰ Listo, te recuerdo el ${when}:\n*${m[3]}*` }, { quoted: msg });
   },
 
   clima: async ({ sock, msg, jid, args }) => {

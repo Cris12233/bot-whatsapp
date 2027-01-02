@@ -193,6 +193,7 @@ async function start() {
   const { version } = await fetchLatestBaileysVersion();
 
   const sock = makeWASocket({
+
     version,
     auth: state,
     logger,
@@ -221,6 +222,7 @@ async function start() {
     setTimeout(requestCode, 3000);
   }
 
+  globalThis.__mainSock = sock;
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update;
 
@@ -314,6 +316,24 @@ setInterval(() => {
   activityDirty = false;
   fs.writeFile('activity.json', JSON.stringify(activity), () => {});
 }, 60_000);
+// Recordatorios (.recordatorio): revisa cada minuto
+setInterval(async () => {
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync('reminders.json', 'utf8')); } catch { return; }
+  const now = Date.now();
+  const due = list.filter((r) => r.at <= now);
+  if (!due.length) return;
+  fs.writeFileSync('reminders.json', JSON.stringify(list.filter((r) => r.at > now)));
+  for (const r of due) {
+    try {
+      await globalThis.__mainSock?.sendMessage(r.jid, {
+        text: `⏰ *Recordatorio* @${r.sender}\n${r.text}`,
+        mentions: [`${r.sender}@s.whatsapp.net`],
+      });
+    } catch {}
+  }
+}, 60_000);
+
 export function topActivity(jid) {
   return Object.entries(activity[jid] || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
 }
