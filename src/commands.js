@@ -5,7 +5,7 @@ import { downloadVideo, downloadTikTok, downloadTwitter, downloadSocial } from '
 import {
   loadSettings, saveSettings, groupSettings, isGroup, groupInfo, targetOf,
 } from './groups.js';
-import { weather, tts, qrImage, askAI, cityTime, translate, news, toSticker, prices } from './utils.js';
+import { weather, tts, qrImage, askAI, cityTime, translate, news, toSticker, prices, jpegToPdf } from './utils.js';
 
 const settings = loadSettings();
 let aiBusy = 0;
@@ -648,6 +648,29 @@ export const commands = {
   },
 
 
+
+
+  pdf: async ({ sock, msg, jid }) => {
+    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    const imageMsg = msg.message?.imageMessage || quoted?.imageMessage;
+    if (!imageMsg) {
+      await sock.sendMessage(jid, { text: '📄 Responde a una foto con .pdf o manda la foto con el texto .pdf' }, { quoted: msg });
+      return;
+    }
+    try {
+      const target = quoted ? { key: msg.key, message: quoted } : msg;
+      const buffer = await downloadMediaMessage(target, 'buffer', {});
+      const pdf = jpegToPdf(buffer);
+      await sock.sendMessage(jid, {
+        document: pdf,
+        mimetype: 'application/pdf',
+        fileName: 'foto-nova-bot.pdf',
+        caption: '📄 Tu foto en PDF',
+      }, { quoted: msg });
+    } catch (err) {
+      await sock.sendMessage(jid, { text: `No pude hacer el PDF. ${err?.message || ''}`.trim() }, { quoted: msg });
+    }
+  },
 
   clima: async ({ sock, msg, jid, args }) => {
     const city = args.join(' ').trim() || 'Ciudad de Mexico';

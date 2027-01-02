@@ -227,3 +227,45 @@ export async function prices() {
   return lines.join('\n');
 }
 
+
+
+// Foto JPEG -> PDF de una pagina (sin librerias)
+export function jpegToPdf(jpeg) {
+  let w = 800, h = 1000, i = 2;
+  while (i < jpeg.length - 9) {
+    if (jpeg[i] !== 0xff) break;
+    const marker = jpeg[i + 1];
+    const len = jpeg.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xc3) {
+      h = jpeg.readUInt16BE(i + 5);
+      w = jpeg.readUInt16BE(i + 7);
+      break;
+    }
+    i += 2 + len;
+  }
+  const scale = Math.min(595 / w, 842 / h);
+  const pw = Math.round(w * scale), ph = Math.round(h * scale);
+  const objects = [];
+  const add = (s) => objects.push(Buffer.isBuffer(s) ? s : Buffer.from(s, 'latin1'));
+  add('<< /Type /Catalog /Pages 2 0 R >>');
+  add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  add(Buffer.concat([
+    Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, 'latin1'),
+    jpeg,
+    Buffer.from('\nendstream', 'latin1'),
+  ]));
+  const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  let pdf = Buffer.from('%PDF-1.4\n', 'latin1');
+  const offsets = [];
+  objects.forEach((obj, idx) => {
+    offsets.push(pdf.length);
+    pdf = Buffer.concat([pdf, Buffer.from(`${idx + 1} 0 obj\n`, 'latin1'), obj, Buffer.from('\nendobj\n', 'latin1')]);
+  });
+  const xref = pdf.length;
+  let tail = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const off of offsets) tail += `${String(off).padStart(10, '0')} 00000 n \n`;
+  tail += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.concat([pdf, Buffer.from(tail, 'latin1')]);
+}
