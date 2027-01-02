@@ -582,9 +582,20 @@ export function createExtraCommands({ settings, requireAdmin, toggleSetting, enq
       const counts = new Map();
       let unknown = 0;
       for (const p of meta.participants) {
-        const phone = p.phoneNumber
+        let phone = p.phoneNumber
           ? numOf(p.phoneNumber)
           : (String(p.id || '').endsWith('@s.whatsapp.net') ? numOf(p.id) : null);
+        if (!phone) {
+          // Resolver LID -> numero con el mapa interno de Baileys
+          const lid = String(p.lid || p.id || '');
+          try {
+            const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(lid);
+            if (pn) phone = numOf(pn);
+          } catch {}
+        }
+        if (!phone && numOf(sock.user?.lid) && numOf(p.lid || p.id) === numOf(sock.user.lid)) {
+          phone = numOf(sock.user.id); // el propio bot
+        }
         const place = placeOfPhone(phone);
         if (!place) { unknown += 1; continue; }
         counts.set(place, (counts.get(place) || 0) + 1);
